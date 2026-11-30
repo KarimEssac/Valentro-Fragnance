@@ -61,6 +61,38 @@
       "legacy": "Made to leave a legacy"
     }
   },
+  "premiumPackaging": {
+    "eyebrow": "The unboxing ritual",
+    "title": "Signature Fragrance Packaging",
+    "description": "Valentro presents its fragrances in a textured black box with a gold monogram. The clean lines and contrasting finishes carry the design of the bottle through to its presentation.",
+    "videoLabel": "A close-up of the Valentro fragrance box and its gold monogram",
+    "giftNote": "A fragrance to give for a special occasion or simply because.",
+    "cta": "Explore fragrances",
+    "highlights": {
+      "texture": {
+        "numeral": "01",
+        "label": "Texture",
+        "title": "Textured Black Box",
+        "description": "A matte black finish with a fine grain that catches the light as you turn the box."
+      },
+      "monogram": {
+        "numeral": "02",
+        "label": "Signature detail",
+        "title": "Gold Valentro Monogram",
+        "description": "The gold monogram sits at the center of the box, where its polished finish stands out against the dark surface."
+      },
+      "gifting": {
+        "numeral": "03",
+        "label": "Presentation",
+        "title": "Ready to Give",
+        "description": "The fragrance comes presented in its own box for gifting."
+      }
+    }
+  },
+  "productPackaging": {
+    "title": "See the packaging",
+    "exampleNote": "Packaging preview shown with an example fragrance and bottle size."
+  },
   "admin": {
     "dashboard": "Dashboard Overview",
     "announcements": "Announcements",

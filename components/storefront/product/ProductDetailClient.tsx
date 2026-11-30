@@ -1,6 +1,7 @@
 "use client";
 
 import FragranceReference from "@/components/storefront/product/FragranceReference";
+import ProductPackagingPreview from "@/components/storefront/product/ProductPackagingPreview";
 
 import {useLocale, useTranslations} from "next-intl";
 import Image from "next/image";
@@ -800,6 +801,10 @@ export default function ProductDetailClient({
                 <ArrowIcon direction={isArabic ? "left" : "right"} />
               </button>
             </div>
+
+            {product.gender === "HIM" || product.gender === "HER" || product.gender === "UNISEX" ? (
+              <ProductPackagingPreview gender={product.gender} />
+            ) : null}
 
             <div className="mb-6 border-t border-outline/70">
               <ProductInformationDisclosure
