@@ -8,7 +8,6 @@ type Category = {
   title: string;
   gender: "HER" | "HIM" | "UNISEX";
   image: string;
-  alt: string;
   offset?: boolean;
 };
 
@@ -16,21 +15,18 @@ const categories: Category[] = [
   {
     title: "For Her",
     gender: "HER",
-    image: "https://res.cloudinary.com/dpmmlk1zg/image/upload/v1793835494/valentro/fragrances/cinderella-785239c3f28d10e6.webp",
-    alt: "Cinderella fragrance for her"
+    image: "/images/categories/for-her.png"
   },
   {
     title: "For Him",
     gender: "HIM",
-    image: "https://res.cloudinary.com/dpmmlk1zg/image/upload/v1793835500/valentro/fragrances/u-strength-amber-54bc8823eb4aa4e0.webp",
-    alt: "U Strength fragrance bottle",
+    image: "/images/categories/for-him.png",
     offset: true
   },
   {
     title: "Unisex",
     gender: "UNISEX",
-    image: "https://res.cloudinary.com/dpmmlk1zg/image/upload/v1793835495/valentro/fragrances/ocean-king-a0dc86c6989ba512.webp",
-    alt: "Ocean King unisex marine aromatic fragrance"
+    image: "/images/categories/unisex.png"
   }
 ];
 
@@ -120,7 +116,7 @@ export default function CategoriesSection() {
               <div className="img-shimmer relative mb-6 aspect-[3/4] overflow-hidden bg-surface-mid/40">
                 <Image
                   src={category.image}
-                  alt={category.alt}
+                  alt=""
                   fill
                   sizes="(min-width: 1024px) 31vw, (min-width: 768px) 33vw, 100vw"
                   className="object-cover object-center transition-transform duration-700 ease-out group-hover:scale-[1.02]"
