@@ -1,6 +1,6 @@
 "use client";
 
-import {useEffect, useMemo, useState} from "react";
+import {useEffect, useMemo, useRef, useState} from "react";
 import type {ChangeEvent, FormEvent, ReactNode} from "react";
 import Image from "next/image";
 import {useRouter} from "next/navigation";
@@ -20,7 +20,9 @@ type CollectionOffer = {
   slug: string;
   code: string | null;
   nameEn: string;
+  nameAr: string;
   descriptionEn: string;
+  descriptionAr: string;
   coverImage: string;
   offerPrice: string | null;
   isPublished: boolean;
@@ -84,28 +86,47 @@ function slugify(value: string) {
     .slice(0, 80);
 }
 
-export default function AdminCollectionsClient({locale, products, collections}: Props) {
+function CollectionBuilder({
+  products,
+  money,
+  collection,
+  onFinishEdit
+}: {
+  products: Product[];
+  money: Intl.NumberFormat;
+  collection?: CollectionOffer;
+  onFinishEdit?: (message?: string) => void;
+}) {
   const router = useRouter();
-  const [form, setForm] = useState<FormState>(emptyForm);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  const initialPosition = collection && collection.position > 0 ? String(collection.position) : "";
+  const [form, setForm] = useState<FormState>(() => {
+    if (!collection) return emptyForm;
+
+    return {
+      nameEn: collection.nameEn,
+      nameAr: collection.nameAr,
+      slug: collection.slug,
+      code: collection.code ?? "",
+      descriptionEn: collection.descriptionEn,
+      descriptionAr: collection.descriptionAr,
+      offerPrice: collection.offerPrice ?? "",
+      position: initialPosition,
+      isPublished: collection.isPublished
+    };
+  });
+  const [selectedIds, setSelectedIds] = useState(() => collection?.products.map(({id}) => id) ?? []);
   const [productQuery, setProductQuery] = useState("");
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [uploadedPreview, setUploadedPreview] = useState<string | null>(null);
   const [status, setStatus] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [collectionToDelete, setCollectionToDelete] = useState<CollectionOffer | null>(null);
-  const [deleting, setDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState("");
+  const editing = Boolean(collection);
 
-  const money = useMemo(
-    () =>
-      new Intl.NumberFormat(locale, {
-        style: "currency",
-        currency: "EGP",
-        maximumFractionDigits: 0
-      }),
-    [locale]
-  );
+  useEffect(() => {
+    if (editing) headingRef.current?.focus();
+  }, [editing]);
 
   const selectedProducts = useMemo(
     () => selectedIds.map((id) => products.find((product) => product.id === id)).filter(Boolean) as Product[],
@@ -130,7 +151,7 @@ export default function AdminCollectionsClient({locale, products, collections}: 
     combinedValue > 0 && offerPrice > 0
       ? Math.max(0, Math.round(((combinedValue - offerPrice) / combinedValue) * 100))
       : 0;
-  const previewImage = uploadedPreview ?? selectedProducts[0]?.image;
+  const previewImage = uploadedPreview ?? collection?.coverImage ?? selectedProducts[0]?.image;
 
   useEffect(() => {
     return () => {
@@ -138,7 +159,7 @@ export default function AdminCollectionsClient({locale, products, collections}: 
     };
   }, [uploadedPreview]);
 
-  function updateForm(key: keyof FormState, value: FormState[typeof key]) {
+  function updateForm<Key extends keyof FormState>(key: Key, value: FormState[Key]) {
     setForm((current) => ({
       ...current,
       [key]: value,
@@ -155,22 +176,22 @@ export default function AdminCollectionsClient({locale, products, collections}: 
   function handleImage(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0] ?? null;
     setImageFile(file);
-    setUploadedPreview((current) => {
-      if (current) URL.revokeObjectURL(current);
-      return file ? URL.createObjectURL(file) : null;
-    });
+    setUploadedPreview(file ? URL.createObjectURL(file) : null);
   }
 
-  async function submitCreate(event: FormEvent<HTMLFormElement>) {
+  async function submitCollection(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting) return;
     setStatus("");
     setSubmitting(true);
 
+    const failureMessage = collection ? "Unable to update collection offer" : "Unable to create collection offer";
     try {
       const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
       const publishOverride = submitter?.dataset.publish;
       const payload = {
         ...form,
+        position: collection && form.position === initialPosition ? "" : form.position,
         isPublished:
           publishOverride === undefined ? form.isPublished : publishOverride === "true",
         productIds: selectedIds
@@ -179,79 +200,45 @@ export default function AdminCollectionsClient({locale, products, collections}: 
       body.set("payload", JSON.stringify(payload));
       if (imageFile) body.set("image", imageFile);
 
-      const response = await fetch("/api/admin/collections", {
-        method: "POST",
+      const response = await fetch(collection ? `/api/admin/collections/${collection.id}` : "/api/admin/collections", {
+        method: collection ? "PUT" : "POST",
         body
       });
       const result = (await response.json()) as {message?: string};
-      if (!response.ok) throw new Error(result.message ?? "Unable to create collection offer");
+      if (!response.ok) throw new Error(result.message ?? failureMessage);
 
-      setForm(emptyForm);
-      setSelectedIds([]);
-      setImageFile(null);
-      setUploadedPreview((current) => {
-        if (current) URL.revokeObjectURL(current);
-        return null;
-      });
       router.refresh();
-      setStatus(result.message ?? "Collection offer created");
+      if (collection) {
+        onFinishEdit?.(result.message ?? "Collection offer updated");
+      } else {
+        setForm(emptyForm);
+        setSelectedIds([]);
+        setImageFile(null);
+        setUploadedPreview(null);
+        if (imageInputRef.current) imageInputRef.current.value = "";
+        setStatus(result.message ?? "Collection offer created");
+      }
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : "Unable to create collection offer");
+      setStatus(error instanceof Error ? error.message : failureMessage);
     } finally {
       setSubmitting(false);
     }
   }
 
-  async function deleteCollection() {
-    if (!collectionToDelete) return;
-
-    setDeleting(true);
-    setDeleteError("");
-
-    try {
-      const response = await fetch(`/api/admin/collections/${collectionToDelete.id}`, {
-        method: "DELETE"
-      });
-      const result = (await response.json()) as {message?: string};
-      if (!response.ok) {
-        throw new Error(result.message ?? "Unable to delete collection offer");
-      }
-
-      setCollectionToDelete(null);
-      router.refresh();
-    } catch (error) {
-      setDeleteError(
-        error instanceof Error ? error.message : "Unable to delete collection offer"
-      );
-    } finally {
-      setDeleting(false);
-    }
-  }
-
   return (
-    <section className="-mx-gutter -my-10 min-h-screen bg-[#fcf9f3] px-5 py-12 text-[#201B11] sm:-my-12 md:px-16 md:py-24 lg:-mx-16">
-      <header className="mb-16 border-b border-[#7A6A4F] pb-8 md:mb-24">
-        <div className="grid gap-8 lg:grid-cols-12 lg:items-end">
-          <div className="lg:col-span-7">
-            <p className="label-caps mb-4 text-[#7A6A4F]">Collection Offers</p>
-            <h1 className="font-serif text-[clamp(2.25rem,6vw,5.25rem)] leading-[1.05] text-[#201B11]">
-              Curate Offers
-            </h1>
-          </div>
-          <p className="max-w-xl text-base leading-7 text-[#4b463e] lg:col-span-5">
-            Build limited product bundles with a collection image, curated product set, and a
-            discounted bundle price.
-          </p>
-        </div>
-      </header>
-
       <div className="grid grid-cols-1 gap-12 lg:grid-cols-12">
-        <form onSubmit={submitCreate} className="lg:col-span-8">
+        <form onSubmit={submitCollection} className="lg:col-span-8">
           <section className="border border-[#7A6A4F]/15 bg-[#EAE4D8]/25 p-6 md:p-10">
             <div className="mb-10 flex flex-col gap-4 border-b border-[#7A6A4F]/25 pb-8 md:flex-row md:items-end md:justify-between">
               <div>
                 <p className="label-caps mb-3 text-[#7A6A4F]">Bundle Builder</p>
-                <h2 className="font-serif text-[2rem] leading-tight">New Collection Bundle</h2>
+                <h2
+                  ref={headingRef}
+                  tabIndex={collection ? -1 : undefined}
+                  className="scroll-mt-10 font-serif text-[2rem] leading-tight focus:outline-none"
+                >
+                  {collection ? `Edit ${collection.nameEn}` : "New Collection Bundle"}
+                </h2>
               </div>
               <label className="label-caps flex items-center gap-3 text-[#4b463e]">
                 <input
@@ -259,7 +246,7 @@ export default function AdminCollectionsClient({locale, products, collections}: 
                   checked={form.isPublished}
                   onChange={(event) => updateForm("isPublished", event.target.checked)}
                 />
-                Publish after save
+                {collection ? "Published" : "Publish after save"}
               </label>
             </div>
 
@@ -292,7 +279,7 @@ export default function AdminCollectionsClient({locale, products, collections}: 
                 <input
                   value={form.code}
                   onChange={(event) => updateForm("code", event.target.value)}
-                  placeholder="Auto from title if empty"
+                  placeholder={collection ? "Optional" : "Auto from title if empty"}
                   className={inputClass()}
                 />
               </Field>
@@ -300,7 +287,7 @@ export default function AdminCollectionsClient({locale, products, collections}: 
                 <input
                   value={form.offerPrice}
                   type="number"
-                  min="1"
+                  min={collection ? "0.01" : "1"}
                   step="0.01"
                   onChange={(event) => updateForm("offerPrice", event.target.value)}
                   placeholder="2400"
@@ -313,13 +300,14 @@ export default function AdminCollectionsClient({locale, products, collections}: 
                   type="number"
                   min="1"
                   onChange={(event) => updateForm("position", event.target.value)}
-                  placeholder="Leave empty to place last"
+                  placeholder={collection ? "Leave empty to keep current order" : "Leave empty to place last"}
                   className={inputClass()}
                 />
               </Field>
               <div className="md:col-span-2">
-                <Field label="Collection Image">
+                <Field label={collection ? "Replace Collection Image" : "Collection Image"}>
                   <input
+                    ref={imageInputRef}
                     type="file"
                     accept="image/*"
                     onChange={handleImage}
@@ -375,6 +363,7 @@ export default function AdminCollectionsClient({locale, products, collections}: 
                   <button
                     key={product.id}
                     type="button"
+                    aria-pressed={selectedIds.includes(product.id)}
                     onClick={() => toggleProduct(product.id)}
                     className={`grid grid-cols-[4rem_1fr_auto] items-center gap-4 border p-3 text-left transition-colors ${
                       selectedIds.includes(product.id)
@@ -399,23 +388,25 @@ export default function AdminCollectionsClient({locale, products, collections}: 
               </div>
             </div>
 
-            {status ? <p className="mt-6 text-sm text-[#735c00]">{status}</p> : null}
+            {status ? <p role="status" className="mt-6 text-sm text-[#735c00]">{status}</p> : null}
 
             <div className="mt-10 flex flex-col gap-3 sm:flex-row">
               <button
-                type="submit"
-                data-publish="false"
-                className="label-caps min-h-14 border border-[#201B11] px-8 text-[#201B11] transition-colors hover:bg-[#EAE4D8]"
+                type={collection ? "button" : "submit"}
+                data-publish={collection ? undefined : "false"}
+                onClick={collection ? () => onFinishEdit?.() : undefined}
+                disabled={submitting}
+                className="label-caps min-h-14 border border-[#201B11] px-8 text-[#201B11] transition-colors hover:bg-[#EAE4D8] disabled:opacity-50"
               >
-                Save Draft
+                {collection ? "Cancel" : "Save Draft"}
               </button>
               <button
                 type="submit"
-                data-publish="true"
+                data-publish={collection ? undefined : "true"}
                 disabled={submitting}
                 className="label-caps min-h-14 bg-[#201B11] px-8 text-[#F9F6F0] transition-colors hover:bg-[#D4AF37] disabled:opacity-50"
               >
-                {submitting ? "Saving..." : "Publish Bundle"}
+                {submitting ? "Saving..." : collection ? "Save Changes" : "Publish Bundle"}
               </button>
             </div>
           </section>
@@ -482,6 +473,89 @@ export default function AdminCollectionsClient({locale, products, collections}: 
           </div>
         </aside>
       </div>
+  );
+}
+
+export default function AdminCollectionsClient({locale, products, collections}: Props) {
+  const router = useRouter();
+  const archiveHeadingRef = useRef<HTMLHeadingElement>(null);
+  const [editingCollection, setEditingCollection] = useState<CollectionOffer | null>(null);
+  const [editStatus, setEditStatus] = useState("");
+  const [collectionToDelete, setCollectionToDelete] = useState<CollectionOffer | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+
+  const money = useMemo(
+    () =>
+      new Intl.NumberFormat(locale, {
+        style: "currency",
+        currency: "EGP",
+        maximumFractionDigits: 0
+      }),
+    [locale]
+  );
+
+  function finishEdit(message = "") {
+    setEditingCollection(null);
+    setEditStatus(message);
+    requestAnimationFrame(() => archiveHeadingRef.current?.focus());
+  }
+
+  async function deleteCollection() {
+    if (!collectionToDelete) return;
+
+    setDeleting(true);
+    setDeleteError("");
+
+    try {
+      const response = await fetch(`/api/admin/collections/${collectionToDelete.id}`, {
+        method: "DELETE"
+      });
+      const result = (await response.json()) as {message?: string};
+      if (!response.ok) {
+        throw new Error(result.message ?? "Unable to delete collection offer");
+      }
+
+      setCollectionToDelete(null);
+      router.refresh();
+    } catch (error) {
+      setDeleteError(
+        error instanceof Error ? error.message : "Unable to delete collection offer"
+      );
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  return (
+    <section className="-mx-gutter -my-10 min-h-screen bg-[#fcf9f3] px-5 py-12 text-[#201B11] sm:-my-12 md:px-16 md:py-24 lg:-mx-16">
+      <header className="mb-16 border-b border-[#7A6A4F] pb-8 md:mb-24">
+        <div className="grid gap-8 lg:grid-cols-12 lg:items-end">
+          <div className="lg:col-span-7">
+            <p className="label-caps mb-4 text-[#7A6A4F]">Collection Offers</p>
+            <h1 className="font-serif text-[clamp(2.25rem,6vw,5.25rem)] leading-[1.05] text-[#201B11]">
+              Curate Offers
+            </h1>
+          </div>
+          <p className="max-w-xl text-base leading-7 text-[#4b463e] lg:col-span-5">
+            Build limited product bundles with a collection image, curated product set, and a
+            discounted bundle price.
+          </p>
+        </div>
+      </header>
+
+      <div hidden={Boolean(editingCollection)}>
+        <CollectionBuilder products={products} money={money} />
+      </div>
+      {editingCollection ? (
+        <CollectionBuilder
+          key={editingCollection.id}
+          products={products}
+          money={money}
+          collection={editingCollection}
+          onFinishEdit={finishEdit}
+        />
+      ) : null}
 
       <hr className="my-20 border-[#7A6A4F] opacity-40 md:my-28" />
 
@@ -489,10 +563,17 @@ export default function AdminCollectionsClient({locale, products, collections}: 
         <div className="mb-8 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
           <div>
             <p className="label-caps mb-3 text-[#7A6A4F]">Live Archive</p>
-            <h2 className="font-serif text-[2rem] leading-tight">Active Offerings</h2>
+            <h2
+              ref={archiveHeadingRef}
+              tabIndex={-1}
+              className="scroll-mt-10 font-serif text-[2rem] leading-tight focus:outline-none"
+            >
+              Active Offerings
+            </h2>
           </div>
           <span className="label-caps text-[#7A6A4F]">{collections.length} offers</span>
         </div>
+        {editStatus ? <p role="status" className="mb-6 text-sm text-[#735c00]">{editStatus}</p> : null}
         <div className="grid gap-6 lg:grid-cols-3">
           {collections.map((collection) => {
             const total = collection.products.reduce(
@@ -522,7 +603,9 @@ export default function AdminCollectionsClient({locale, products, collections}: 
                       {collection.isPublished ? "Published" : "Draft"}
                     </span>
                   </div>
-                  <h3 className="font-serif text-2xl leading-tight">{collection.nameEn}</h3>
+                  <h3 id={`collection-title-${collection.id}`} className="font-serif text-2xl leading-tight">
+                    {collection.nameEn}
+                  </h3>
                   <p className="mt-3 line-clamp-2 text-sm leading-6 text-[#4b463e]">
                     {collection.descriptionEn || "No curator note."}
                   </p>
@@ -533,11 +616,24 @@ export default function AdminCollectionsClient({locale, products, collections}: 
                   </div>
                   <button
                     type="button"
+                    aria-describedby={`collection-title-${collection.id}`}
+                    onClick={() => {
+                      setEditStatus("");
+                      setEditingCollection(collection);
+                    }}
+                    disabled={Boolean(editingCollection)}
+                    className="label-caps mt-5 flex min-h-11 w-full items-center justify-center border border-[#201B11] px-5 text-[#201B11] transition-colors hover:bg-[#EAE4D8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
+                  >
+                    Edit Collection
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => {
                       setDeleteError("");
                       setCollectionToDelete(collection);
                     }}
-                    className="label-caps mt-5 flex min-h-11 w-full items-center justify-center gap-2 border border-red-700 px-5 text-red-700 transition-colors hover:bg-red-700 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
+                    disabled={editingCollection?.id === collection.id}
+                    className="label-caps mt-3 flex min-h-11 w-full items-center justify-center gap-2 border border-red-700 px-5 text-red-700 transition-colors hover:bg-red-700 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700 disabled:opacity-50"
                   >
                     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" className="h-4 w-4">
                       <path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5" />

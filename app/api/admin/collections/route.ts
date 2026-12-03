@@ -4,63 +4,12 @@ import {revalidateTag} from "next/cache";
 import {Prisma} from "@prisma/client";
 
 import {isAdminRequest} from "@/lib/admin-auth";
+import {getCollectionOfferProducts, parseCollectionOfferForm} from "@/lib/admin-collection-offers";
 import {uploadCollectionImages} from "@/lib/fragrance-images";
 import {prisma} from "@/lib/prisma";
 import {STOREFRONT_COLLECTIONS_TAG} from "@/lib/cache-tags";
 
 export const runtime = "nodejs";
-
-function slugify(value: string) {
-  return value
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 80);
-}
-
-function text(data: Record<string, unknown>, key: string, label: string, max = 240) {
-  const value = typeof data[key] === "string" ? data[key].trim() : "";
-  if (!value) throw new Error(`${label} is required`);
-  if (value.length > max) throw new Error(`${label} is too long`);
-  return value;
-}
-
-function optionalText(
-  data: Record<string, unknown>,
-  key: string,
-  fallback: string,
-  max = 2000
-) {
-  const value = typeof data[key] === "string" ? data[key].trim() : "";
-  if (value.length > max) throw new Error(`${key} is too long`);
-  return value || fallback;
-}
-
-function optionalPositiveInt(data: Record<string, unknown>, key: string, label: string) {
-  const value = data[key];
-  if (value === null || value === undefined || value === "") return null;
-  const number = Number(value);
-  if (!Number.isInteger(number) || number < 1) throw new Error(`${label} is invalid`);
-  return number;
-}
-
-function money(data: Record<string, unknown>, key: string, label: string) {
-  const number = Number(data[key]);
-  if (!Number.isFinite(number) || number <= 0) throw new Error(`${label} is invalid`);
-  return new Prisma.Decimal(number.toFixed(2));
-}
-
-function productIds(data: Record<string, unknown>) {
-  const raw = data.productIds;
-  if (!Array.isArray(raw)) throw new Error("Products are required");
-  const ids = raw
-    .map((value) => (typeof value === "string" ? value.trim() : ""))
-    .filter(Boolean);
-  const unique = Array.from(new Set(ids));
-  if (unique.length < 2) throw new Error("Select at least two products for a collection offer");
-  return unique;
-}
 
 export async function GET(request: NextRequest) {
   if (!(await isAdminRequest(request))) {
@@ -127,45 +76,9 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const rawPayload = form.get("payload");
-    const data =
-      typeof rawPayload === "string" ? (JSON.parse(rawPayload) as Record<string, unknown>) : {};
-
-    const nameEn = text(data, "nameEn", "Collection name");
-    const nameAr = optionalText(data, "nameAr", nameEn);
-    const descriptionEn = optionalText(data, "descriptionEn", "", 2000);
-    const descriptionAr = optionalText(data, "descriptionAr", descriptionEn, 2000);
-    const code = optionalText(data, "code", slugify(nameEn).toUpperCase(), 80)
-      .replace(/[^a-zA-Z0-9._-]/g, "-")
-      .toUpperCase();
-    const slug = slugify(optionalText(data, "slug", nameEn, 80));
-    if (!slug) throw new Error("Slug is required");
-
-    const selectedProductIds = productIds(data);
-    const offerPrice = money(data, "offerPrice", "Bundle price");
-    const displayOrder = optionalPositiveInt(data, "position", "Display order");
-    const isPublished = Boolean(data.isPublished);
-    const imageFiles = form
-      .getAll("image")
-      .filter((value): value is File => value instanceof File && value.size > 0);
-
-    const selectedProducts = await prisma.fragrance.findMany({
-      where: {id: {in: selectedProductIds}},
-      select: {
-        id: true,
-        images: {
-          orderBy: [{isPrimary: "desc"}, {position: "asc"}],
-          take: 1,
-          select: {url: true}
-        }
-      }
-    });
-
-    if (selectedProducts.length !== selectedProductIds.length) {
-      throw new Error("One or more selected products could not be found");
-    }
-
-    const uploadedImages = await uploadCollectionImages(imageFiles, slug);
+    const {details, displayOrder, productIds, imageFiles} = parseCollectionOfferForm(form);
+    const selectedProducts = await getCollectionOfferProducts(productIds);
+    const uploadedImages = await uploadCollectionImages(imageFiles, details.slug);
     const coverImage = uploadedImages[0] ?? selectedProducts[0]?.images[0]?.url;
     if (!coverImage) throw new Error("Add a collection image or choose products with images");
 
@@ -191,30 +104,26 @@ export async function POST(request: NextRequest) {
 
       await tx.collection.create({
         data: {
-          slug,
-          code,
-          nameEn,
-          nameAr,
-          descriptionEn,
-          descriptionAr,
+          ...details,
           coverImage,
-          offerPrice,
           isOffer: true,
-          isPublished,
           position: targetPosition,
           fragrances: {
-            create: selectedProductIds.map((fragranceId) => ({
+            create: productIds.map((fragranceId) => ({
               fragrance: {connect: {id: fragranceId}}
             }))
           }
         },
         select: {id: true}
       });
-    });
+    }, {isolationLevel: Prisma.TransactionIsolationLevel.Serializable});
 
     revalidateTag(STOREFRONT_COLLECTIONS_TAG, {expire: 0});
     return NextResponse.json({message: "Collection offer created"}, {status: 201});
   } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
+      return NextResponse.json({message: "Collections changed while saving. Try again."}, {status: 409});
+    }
     return NextResponse.json(
       {message: error instanceof Error ? error.message : "Unable to create collection offer"},
       {status: 400}
