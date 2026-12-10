@@ -1,9 +1,10 @@
 "use client";
 
 import {useLocale, useTranslations} from "next-intl";
+import Image from "next/image";
 import Link from "next/link";
 
-const HERO_IMAGE = "/magnito-hero.png";
+const HERO_IMAGE = "/magnito-christmas-snowflakes.webp";
 const PRODUCT_SLUG = "magnito";
 
 export default function HeroSection() {
@@ -22,10 +23,13 @@ export default function HeroSection() {
     >
       {/* ---- Background image ---- */}
       <div className="absolute inset-0">
-        {/* Full-bleed background photo */}
-        <div
-          className="absolute inset-0 bg-cover bg-[position:31%_center] bg-no-repeat sm:bg-[position:33%_center] md:bg-bottom"
-          style={{backgroundImage: `url(${HERO_IMAGE})`}}
+        <Image
+          src={HERO_IMAGE}
+          alt=""
+          fill
+          preload
+          unoptimized
+          className="object-cover object-[31%_center] sm:object-[33%_center] md:object-bottom"
         />
         {/* Light overlays preserve the beige hero while keeping copy readable. */}
         <div className="absolute inset-0 bg-gradient-to-r from-transparent via-bg/10 to-bg/75 max-md:hidden" />
