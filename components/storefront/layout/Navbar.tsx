@@ -449,7 +449,7 @@ export default function Navbar({cartCount = 0}: NavbarProps) {
       <div
         dir={isRtl ? "rtl" : "ltr"}
         className={`storefront-navbar fixed inset-x-0 z-50 flex justify-center px-4 transition-transform duration-300 ease-in-out ${
-          visible ? "translate-y-0" : "-translate-y-[calc(100%+3rem)]"
+          visible ? "translate-y-0" : "-translate-y-[calc(100%+var(--storefront-nav-top))]"
         }`}
       >
         <div

@@ -89,8 +89,13 @@
 
 @layer components {
   .storefront-header {
-    --storefront-nav-top: 2.75rem;
+    --storefront-nav-default-top: 2.75rem;
     --storefront-nav-height: 2.75rem;
+    /* A one-line announcement has 2rem of text and padding plus a 1px border. */
+    --storefront-nav-top: calc(
+      var(--storefront-nav-default-top) +
+        max(0px, var(--storefront-announcement-height, 0px) - 2rem - 1px)
+    );
     min-height: calc(var(--storefront-nav-top) + var(--storefront-nav-height) + 1rem);
   }
 
@@ -104,7 +109,7 @@
 
   @media (min-width: 640px) {
     .storefront-header {
-      --storefront-nav-top: 3rem;
+      --storefront-nav-default-top: 3rem;
       --storefront-nav-height: 3rem;
     }
   }
