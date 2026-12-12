@@ -110,7 +110,7 @@ export default async function WhyChooseSection() {
                 alt="Valentro monogram and wordmark"
                 width={1774}
                 height={887}
-                sizes="(min-width: 1024px) 360px, 80vw"
+                unoptimized
                 className="h-auto w-full max-w-[360px]"
               />
               <span aria-hidden="true" className="my-6 h-px w-20 bg-gold/45" />
