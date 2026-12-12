@@ -1,13 +1,12 @@
 "use client";
 
 import {useLocale} from "next-intl";
-import Image from "next/image";
 import {useCallback, useRef} from "react";
 
 type Category = {
   title: string;
   gender: "HER" | "HIM" | "UNISEX";
-  image: string;
+  imageBase: string;
   offset?: boolean;
 };
 
@@ -15,18 +14,18 @@ const categories: Category[] = [
   {
     title: "For Her",
     gender: "HER",
-    image: "/images/categories/for-her.png"
+    imageBase: "/images/categories/for-her"
   },
   {
     title: "For Him",
     gender: "HIM",
-    image: "/images/categories/for-him.png",
+    imageBase: "/images/categories/for-him",
     offset: true
   },
   {
     title: "Unisex",
     gender: "UNISEX",
-    image: "/images/categories/unisex.png"
+    imageBase: "/images/categories/unisex"
   }
 ];
 
@@ -113,16 +112,19 @@ export default function CategoriesSection() {
                 category.offset ? "md:mt-16" : ""
               }`}
             >
-              <div className="img-shimmer relative mb-6 aspect-[3/4] overflow-hidden bg-surface-mid/40">
-                <Image
-                  src={category.image}
+              <div className="relative mb-6 aspect-[3/4] overflow-hidden bg-surface-mid/40">
+                {/* Serve pre-sized WebP files directly, including on a cold cache. */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={`${category.imageBase}-480.webp`}
+                  srcSet={`${category.imageBase}-480.webp 480w, ${category.imageBase}-720.webp 720w, ${category.imageBase}-960.webp 960w`}
+                  sizes="(min-width: 1488px) 459px, (min-width: 1024px) calc((100vw - 112px) / 3), (min-width: 768px) calc((100vw - 96px) / 3), (min-width: 640px) 420px, 82vw"
                   alt=""
-                  fill
-                  sizes="(min-width: 1024px) 31vw, (min-width: 768px) 33vw, 100vw"
-                  className="object-cover object-center transition-transform duration-700 ease-out group-hover:scale-[1.02]"
-                  onLoad={(event) => {
-                    event.currentTarget.dataset.loaded = "true";
-                  }}
+                  width={480}
+                  height={640}
+                  loading="eager"
+                  decoding="async"
+                  className="h-full w-full object-cover object-center transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.02]"
                 />
                 <div className="absolute inset-0 bg-parchment/5 transition-colors duration-500 group-hover:bg-transparent" />
               </div>
