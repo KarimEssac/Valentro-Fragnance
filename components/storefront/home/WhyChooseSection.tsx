@@ -1,94 +1,92 @@
-import {getLocale, getTranslations} from "next-intl/server";
 import Image from "next/image";
+import Link from "next/link";
+import {getLocale, getTranslations} from "next-intl/server";
 
 const features = [
-  {key: "longevity", icon: "clock"},
-  {key: "projection", icon: "perfume"},
-  {key: "concentration", icon: "drop"},
-  {key: "ingredients", icon: "leaf"},
-  {key: "craftsmanship", icon: "flask"},
-  {key: "identity", icon: "crown"},
-  {key: "detail", icon: "diamond"},
-  {key: "excellence", icon: "shield"}
+  {
+    key: "concentration",
+    icon: (
+      <>
+        <path d="M24 3C21 11 12 19 12 27a12 12 0 1 0 24 0C36 19 27 11 24 3Z" />
+        <path d="M16.5 27a7.5 7.5 0 0 0 7.5 7.5M10 37c-3 1-5 2-5 3.5C5 43 14 45 24 45s19-2 19-4.5c0-1.5-2-2.5-5-3.5" />
+        <path d="M37 6q0 5 4.5 5Q37 11 37 16q0-5-4.5-5Q37 11 37 6Z" />
+      </>
+    )
+  },
+  {
+    key: "ingredients",
+    icon: (
+      <>
+        <path d="M8 44c5-12 13-16 19-27M17 31C4 29 10 17 5 11c12 2 18 10 12 20ZM17 31l-5-11" />
+        <path d="M25 20C22 9 33 6 41 4c-4 8-1 18-16 16ZM25 20l9-10M14 35c10-12 20-2 29-8-4 11-16 18-29 8Zm0 0c7-1 12 1 20-2" />
+      </>
+    )
+  },
+  {
+    key: "longevity",
+    icon: (
+      <>
+        <path d="M10 4h28M10 44h28M13 4c0 13 3 15 9 20-6 5-9 7-9 20M35 4c0 13-3 15-9 20 6 5 9 7 9 20M14 8h20M14 40h20" />
+        <path d="M17 15c5 2 9-2 14 0m-13 25 6-6 6 6M24 26v1m0 3v1" />
+      </>
+    )
+  },
+  {
+    key: "projection",
+    icon: (
+      <>
+        <path d="M4 26c10-14 25 12 37-7M5 33c9-11 21 9 36-2M9 40c6-6 13 1 22-1M11 16c5-2 11 4 17 3" />
+        <path d="M30 3c.5 6 2 8 7 9-5 1-6.5 3-7 9-.5-6-2-8-7-9 5-1 6.5-3 7-9ZM15 5v6m-3-3h6" />
+      </>
+    )
+  }
 ] as const;
 
-const promises = [
-  {key: "luxury", icon: "star"},
-  {key: "quality", icon: "leaf"},
-  {key: "extrait", icon: "drop"},
-  {key: "legacy", icon: "shield"}
-] as const;
-
-type IconName = (typeof features)[number]["icon"] | (typeof promises)[number]["icon"];
-
-function Icon({name, className}: {name: IconName; className?: string}) {
+function ValentroSeal() {
   return (
-    <svg
+    <div
       aria-hidden="true"
-      viewBox="0 0 32 32"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.35"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
+      className="relative col-span-2 mx-auto aspect-square w-[min(60vw,clamp(12rem,26svh,19rem))] self-center lg:col-span-1 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:w-full"
     >
-      {name === "clock" && (
-        <>
-          <circle cx="16" cy="16" r="11" />
-          <path d="M16 8v8l5 3" />
-          <path d="M16 3v2m0 22v2M3 16h2m22 0h2" />
-        </>
-      )}
-      {name === "perfume" && (
-        <>
-          <path d="M12 4h8v4h-8zM14 8v4m4-4v4M10 12h12v15H10z" />
-          <path d="M13 17c2 2 4 2 6 0M23 6l2-2m0 6h3m-4 3 2 2" />
-        </>
-      )}
-      {name === "drop" && (
-        <>
-          <path d="M16 3C13 8 7 14 7 19a9 9 0 0 0 18 0c0-5-6-11-9-16Z" />
-          <path d="M11 20a5 5 0 0 0 5 5" />
-        </>
-      )}
-      {name === "leaf" && (
-        <>
-          <path d="M27 5C15 5 6 9 6 19a8 8 0 0 0 8 8C24 27 27 17 27 5Z" />
-          <path d="M7 26c4-7 9-11 16-15" />
-        </>
-      )}
-      {name === "flask" && (
-        <>
-          <path d="M11 4h10M13 4v9L6 25a2 2 0 0 0 2 3h16a2 2 0 0 0 2-3l-7-12V4" />
-          <path d="M10 21h12m-9 3h.01m6 1h.01" />
-        </>
-      )}
-      {name === "crown" && (
-        <>
-          <path d="m4 11 6 5 6-9 6 9 6-5-2 14H6L4 11Z" />
-          <path d="M7 28h18" />
-          <circle cx="4" cy="10" r="1" />
-          <circle cx="16" cy="6" r="1" />
-          <circle cx="28" cy="10" r="1" />
-        </>
-      )}
-      {name === "diamond" && (
-        <>
-          <path d="M8 6h16l6 9-14 14L2 15l6-9Z" />
-          <path d="M2 15h28M8 6l4 9 4 14 4-14 4-9" />
-        </>
-      )}
-      {name === "shield" && (
-        <>
-          <path d="M16 3c4 3 8 4 12 4v9c0 7-4 11-12 14C8 27 4 23 4 16V7c4 0 8-1 12-4Z" />
-          <path d="m11 16 4 4 7-8" />
-        </>
-      )}
-      {name === "star" && (
-        <path d="m16 3 3.9 8.2 9.1 1.2-6.6 6.5 1.6 9.1-8-4.3-8 4.3 1.6-9.1L3 12.4l9.1-1.2L16 3Z" />
-      )}
-    </svg>
+      <svg viewBox="0 0 400 400" fill="none" className="absolute inset-0 size-full text-[#b1874c]">
+        <circle cx="200" cy="200" r="164" stroke="currentColor" strokeWidth=".7" />
+        <circle cx="200" cy="200" r="157" stroke="currentColor" strokeWidth=".5" />
+        <path
+          fill="currentColor"
+          d="M200 25q1 10 8 11-7 1-8 11-1-10-8-11 7-1 8-11ZM200 353q1 10 8 11-7 1-8 11-1-10-8-11 7-1 8-11ZM36 192l4 8-4 8-4-8ZM364 192l4 8-4 8-4-8Z"
+        />
+      </svg>
+      <Image
+        src="/valentro-logo.png"
+        alt=""
+        width={1774}
+        height={887}
+        sizes="(min-width: 1280px) 316px, (min-width: 1024px) 27vw, (min-width: 480px) 231px, 49vw"
+        className="absolute left-[12%] top-[29%] w-[76%]"
+      />
+      <Image
+        src="/images/ingredients/patchouli.png"
+        alt=""
+        width={140}
+        height={140}
+        className="absolute -top-[3%] left-[7%] w-[33%] rotate-[26deg]"
+      />
+      <Image
+        src="/images/ingredients/bergamot.png"
+        alt=""
+        width={192}
+        height={192}
+        className="absolute -left-[3%] top-[9%] w-[30%] -rotate-12"
+      />
+      <Image
+        src="/images/ingredients/floral-bouquet.png"
+        alt=""
+        width={360}
+        height={360}
+        sizes="(min-width: 1024px) 16vw, 32vw"
+        className="absolute -bottom-[3%] -right-[4%] w-[41%] rotate-[14deg]"
+      />
+    </div>
   );
 }
 
@@ -98,74 +96,67 @@ export default async function WhyChooseSection() {
 
   return (
     <section
+      id="why-valentro"
       aria-labelledby="why-valentro-title"
-      className="bg-surface px-gutter py-20 text-parchment sm:py-24 lg:py-32"
+      className="scroll-mt-16 bg-surface px-gutter py-12 text-center text-parchment sm:py-[clamp(3.5rem,5vw,5rem)] lg:scroll-mt-12"
     >
-      <div className="mx-auto max-w-container">
-        <div className="border border-outline bg-surface">
-          <div className="grid lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.55fr)]">
-            <div className="flex flex-col items-center border-b border-outline px-6 py-12 text-center sm:px-10 sm:py-16 lg:border-b-0 lg:border-e lg:px-12 lg:py-20">
-              <Image
-                src="/valentro-logo.png"
-                alt="Valentro monogram and wordmark"
-                width={1774}
-                height={887}
-                unoptimized
-                className="h-auto w-full max-w-[360px]"
-              />
-              <span aria-hidden="true" className="my-6 h-px w-20 bg-gold/45" />
-              <p className="label-caps text-gold">{t("eyebrow")}</p>
-              <h2
-                id="why-valentro-title"
-                className="mt-5 font-serif text-4xl leading-tight sm:text-5xl"
-              >
-                {t("title")}
-              </h2>
-              <p className="mt-6 max-w-md text-base leading-8 text-on-surface/85">
-                {t("intro")}
-              </p>
-              <div className="mt-12 max-w-sm border-t border-gold/40 pt-8">
-                <p className="label-caps text-gold">{t("closingLabel")}</p>
-                <p className="mt-4 font-serif text-xl leading-relaxed sm:text-2xl">
-                  {t("closing")}
-                </p>
-              </div>
-            </div>
+      <header>
+        <p className="label-caps flex items-center justify-center gap-3 tracking-[0.16em] text-gold sm:gap-4 sm:tracking-[0.2em] rtl:text-sm rtl:tracking-normal">
+          <span aria-hidden="true" className="h-px w-8 bg-outline after:ms-auto after:block after:size-1.5 after:-translate-y-1/2 after:rotate-45 after:bg-[#ad8044] sm:w-12" />
+          {t("eyebrow")}
+          <span aria-hidden="true" className="h-px w-8 bg-outline after:block after:size-1.5 after:-translate-y-1/2 after:rotate-45 after:bg-[#ad8044] sm:w-12" />
+        </p>
+        <h2
+          id="why-valentro-title"
+          className="mt-3 text-balance font-serif text-[min(8.4vw,2.5rem)] leading-[1.1] tracking-[-0.035em] sm:mt-4 sm:text-[clamp(2.5rem,5vw,4rem)] rtl:leading-snug rtl:tracking-normal"
+        >
+          {t.rich("title", {
+            brand: (name) => <span className="text-[#8a5b23] ltr:italic">{name}</span>
+          })}
+        </h2>
+      </header>
 
-            <div className="grid sm:grid-cols-2">
-              {features.map((feature) => (
-                <article
-                  key={feature.key}
-                  className="flex gap-4 border-b border-outline px-6 py-7 last:border-b-0 sm:min-h-48 sm:gap-5 sm:px-7 sm:py-8 sm:[&:nth-last-child(2)]:border-b-0 sm:[&:nth-child(odd)]:border-e xl:px-9"
-                >
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-gold/35 bg-parchment text-[#dfc49a]">
-                    <Icon name={feature.icon} className="h-7 w-7" />
-                  </div>
-                  <div>
-                    <h3 className="font-serif text-lg leading-snug sm:text-xl">
-                      {t(`features.${feature.key}.title`)}
-                    </h3>
-                    <p className="mt-2 text-sm leading-6 text-on-surface/80">
-                      {t(`features.${feature.key}.description`)}
-                    </p>
-                  </div>
-                </article>
-              ))}
-            </div>
+      <div className="mx-auto mt-5 grid max-w-6xl grid-cols-2 gap-x-4 gap-y-6 sm:mt-8 sm:gap-x-12 sm:gap-y-10 lg:grid-cols-[1fr_36%_1fr] lg:grid-rows-2 lg:gap-x-[4%]">
+        <ValentroSeal />
+        {features.map(({key, icon}) => (
+          <div key={key} className="mx-auto max-w-[18rem] lg:self-center">
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 48 48"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="mx-auto mb-2 size-9 text-[#92632a] sm:mb-4 sm:size-11"
+            >
+              {icon}
+            </svg>
+            <h3 className="text-balance font-serif text-[clamp(1rem,4.6vw,1.25rem)] leading-snug tracking-[-0.015em] sm:text-2xl sm:tracking-normal rtl:tracking-normal">
+              {t(`features.${key}.title`)}
+            </h3>
+            <p className="mt-1.5 text-balance text-sm leading-[1.5] text-on-surface sm:mt-2 sm:text-base rtl:leading-relaxed">
+              {t(`features.${key}.description`)}
+            </p>
           </div>
-
-          <ul className="grid grid-cols-2 gap-6 border-t border-outline px-6 py-7 sm:grid-cols-4 sm:px-10 lg:px-12">
-            {promises.map((promise) => (
-              <li key={promise.key} className="flex items-center gap-3">
-                <Icon name={promise.icon} className="h-7 w-7 shrink-0 text-gold" />
-                <span className="text-[10px] font-semibold uppercase leading-5 tracking-[0.1em] text-on-surface sm:text-xs">
-                  {t(`promises.${promise.key}`)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
+        ))}
       </div>
+
+      <Link
+        href={`/${locale}/about-us`}
+        className="label-caps focus-gold group mt-6 inline-flex min-h-11 items-center gap-2 border-b border-gold tracking-[0.16em] text-gold sm:mt-8 sm:gap-4 rtl:text-sm rtl:tracking-normal"
+      >
+        {t("story")}
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 24 12"
+          fill="none"
+          stroke="currentColor"
+          className="w-5 motion-safe:transition-transform sm:w-6 ltr:motion-safe:group-hover:translate-x-1 rtl:rotate-180 rtl:motion-safe:group-hover:-translate-x-1"
+        >
+          <path d="M0 6h23m-5-5 5 5-5 5" />
+        </svg>
+      </Link>
     </section>
   );
 }
