@@ -1,3 +1,5 @@
+import {cache} from "react";
+import {pageMetadata, siteName} from "@/lib/seo";
 import Image from "next/image";
 import Link from "next/link";
 import {notFound} from "next/navigation";
@@ -15,12 +17,8 @@ type CollectionDetailPageProps = {
 
 export const dynamic = "force-dynamic";
 
-export default async function CollectionDetailPage({
-  params
-}: CollectionDetailPageProps) {
-  const {locale, slug} = await params;
-  const isArabic = locale === "ar";
-  const collection = await prisma.collection.findFirst({
+const getCollection = cache((slug: string) =>
+  prisma.collection.findFirst({
     where: {
       slug,
       isOffer: true,
@@ -61,7 +59,32 @@ export default async function CollectionDetailPage({
         }
       }
     }
-  });
+  })
+);
+
+export async function generateMetadata({params}: CollectionDetailPageProps) {
+  const {locale, slug} = await params;
+  const collection = await getCollection(slug);
+  if (!collection) notFound();
+
+  const ar = locale === "ar";
+  const name = ar ? collection.nameAr : collection.nameEn;
+  const description = ar ? collection.descriptionAr : collection.descriptionEn;
+  return pageMetadata(
+    locale,
+    `/collections/${encodeURIComponent(collection.slug)}`,
+    ar ? `${name} | فالنترو للعطور` : `${name} | ${siteName}`,
+    description || (ar ? `اكتشف مجموعة ${name} من فالنترو.` : `Explore the ${name} set from Valentro Fragrance.`),
+    collection.coverImage
+  );
+}
+
+export default async function CollectionDetailPage({
+  params
+}: CollectionDetailPageProps) {
+  const {locale, slug} = await params;
+  const isArabic = locale === "ar";
+  const collection = await getCollection(slug);
 
   if (!collection) notFound();
 

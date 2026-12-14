@@ -30,7 +30,7 @@ export default async function HeroSection() {
             />
             <Image
               src={DESKTOP_HERO_IMAGE}
-              alt=""
+              alt={t("product.alt")}
               fill
               loading="eager"
               fetchPriority="high"

@@ -1,3 +1,5 @@
+import {getTranslations} from "next-intl/server";
+import {pageMetadata} from "@/lib/seo";
 import Image from "next/image";
 import type {Metadata} from "next";
 
@@ -36,12 +38,10 @@ const aboutHeroImage = "/magnito-hero.png";
 const karimPortraitImage =
   "https://res.cloudinary.com/dpmmlk1zg/image/upload/v1793826533/valentro/site/team/karim-essac-bcfe6a1d28dc.webp";
 
-export async function generateMetadata(): Promise<Metadata> {
-  return {
-    title: "About Us | Valentro",
-    description:
-      "Meet Valentro, our story, our origins, our passion, and the people behind the fragrance house."
-  };
+export async function generateMetadata({params}: AboutUsPageProps): Promise<Metadata> {
+  const {locale} = await params;
+  const t = await getTranslations({locale, namespace: "meta"});
+  return pageMetadata(locale, "/about-us", t("aboutTitle"), t("aboutDescription"));
 }
 
 function SocialIcon({icon}: {icon: SocialLink["icon"]}) {

@@ -1,3 +1,4 @@
+import {pageMetadata} from "@/lib/seo";
 import type {Metadata} from "next";
 import {getTranslations} from "next-intl/server";
 
@@ -13,10 +14,7 @@ export async function generateMetadata({
   const {locale} = await params;
   const t = await getTranslations({locale, namespace: "privacy"});
 
-  return {
-    title: t("metaTitle"),
-    description: t("metaDescription")
-  };
+  return pageMetadata(locale, "/privacy-policy", t("metaTitle"), t("metaDescription"));
 }
 
 export default async function PrivacyPolicyPage({params}: PrivacyPageProps) {

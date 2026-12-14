@@ -1,3 +1,4 @@
+import {pageMetadata} from "@/lib/seo";
 import type {Metadata} from "next";
 import Link from "next/link";
 import {getTranslations} from "next-intl/server";
@@ -26,10 +27,7 @@ export async function generateMetadata({params}: TermsPageProps): Promise<Metada
   const {locale} = await params;
   const t = await getTranslations({locale, namespace: "terms"});
 
-  return {
-    title: t("metaTitle"),
-    description: t("metaDescription")
-  };
+  return pageMetadata(locale, "/terms-and-conditions", t("metaTitle"), t("metaDescription"));
 }
 
 export default async function TermsAndConditionsPage({params}: TermsPageProps) {

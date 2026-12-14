@@ -1,7 +1,11 @@
 {
   "meta": {
-    "title": "Valentro Fragrance",
-    "description": "Luxury fragrance e-commerce for Valentro."
+    "title": "Valentro Fragrance | Egyptian Perfumes for Men & Women",
+    "description": "Discover Valentro Fragrance, an Egyptian perfume house. Shop signature scents for men and women, explore unisex perfumes and order online in Egypt.",
+    "shopTitle": "Shop Perfumes & Gift Sets | Valentro Fragrance",
+    "shopDescription": "Shop the full Valentro collection of men’s, women’s and unisex perfumes. Compare fragrance notes, bottle sizes and prices in Egyptian pounds.",
+    "aboutTitle": "About Valentro Fragrance | Our Story",
+    "aboutDescription": "Meet the people behind Valentro Fragrance and discover how the Egyptian perfume house began."
   },
   "nav": {
     "collections": "Home",
@@ -98,7 +102,7 @@
     "collectionDetail": "Collection Detail"
   },
   "footer": {
-    "brandDescription": "Crafting olfactory masterpieces since our inception in Grasse. A legacy of rare botanicals and uncompromising artistry, distilled into timeless elegance.",
+    "brandDescription": "Valentro Fragrance is an Egyptian perfume house. Our collection ranges from fresh citrus and soft florals to warm amber and woods.",
     "collections": {
       "title": "Collections",
       "all": "Home",

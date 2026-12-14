@@ -1,3 +1,5 @@
+import {getTranslations} from "next-intl/server";
+import {pageMetadata} from "@/lib/seo";
 import ShopClient from "@/components/storefront/shop/ShopClient";
 import type {
   ShopCollectionOffer,
@@ -16,6 +18,12 @@ type FragrancesPageProps = {
     type?: string;
   }>;
 };
+
+export async function generateMetadata({params}: FragrancesPageProps) {
+  const {locale} = await params;
+  const t = await getTranslations({locale, namespace: "meta"});
+  return pageMetadata(locale, "/fragrances", t("shopTitle"), t("shopDescription"));
+}
 
 export default async function FragrancesPage({
   params,

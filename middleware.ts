@@ -8,7 +8,9 @@ import {defaultLocale, isLocale, locales} from "@/lib/i18n";
 const intlMiddleware = createMiddleware({
   locales,
   defaultLocale,
-  localePrefix: "always"
+  localePrefix: "always",
+  // Page metadata supplies canonical alternates without tracking or filter queries.
+  alternateLinks: false
 });
 
 function localeFromPathname(pathname: string) {
@@ -33,7 +35,11 @@ export default async function middleware(request: NextRequest) {
     }
   }
 
-  return intlMiddleware(request);
+  const response = intlMiddleware(request);
+  if (/^\/(en|ar)\/(account|admin|cart|checkout|login|orders)(\/|$)/.test(request.nextUrl.pathname)) {
+    response.headers.set("X-Robots-Tag", "noindex");
+  }
+  return response;
 }
 
 export const config = {
