@@ -5,6 +5,7 @@ import type {Metadata} from "next";
 
 import {
   BrandSocialIcon,
+  valentroFacebookUrl,
   valentroSocialLinks,
   type BrandSocialPlatform
 } from "@/components/storefront/layout/BrandSocial";
@@ -22,7 +23,7 @@ type SocialLink = {
 };
 
 const peterLinks: SocialLink[] = [
-  {label: "Facebook", href: "https://www.facebook.com/peter.emil.71", icon: "facebook"},
+  {label: "Facebook", href: valentroFacebookUrl, icon: "facebook"},
   {label: "Instagram", href: "https://www.instagram.com/peter.wagdy_23/", icon: "instagram"}
 ];
 
@@ -30,7 +31,7 @@ const karimLinks: SocialLink[] = [
   {label: "GitHub", href: "https://github.com/KarimEssac/", icon: "github"},
   {label: "LinkedIn", href: "https://www.linkedin.com/in/karimessac/", icon: "linkedin"},
   {label: "Portfolio", href: "https://karimessac.github.io/My-Portfolio/", icon: "portfolio"},
-  {label: "Facebook", href: "https://www.facebook.com/Karim.essac/", icon: "facebook"},
+  {label: "Facebook", href: valentroFacebookUrl, icon: "facebook"},
   {label: "WhatsApp", href: "https://wa.me/201200989845", icon: "whatsapp"}
 ];
 

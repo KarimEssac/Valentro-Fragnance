@@ -36,7 +36,7 @@ const homeSchema = {
       alternateName: ["Valentro", "فالنترو للعطور"],
       url: siteOrigin,
       logo: `${siteOrigin}/valentro-logo.png`,
-      sameAs: valentroSocialLinks.map(({href}) => href.split("?")[0])
+      sameAs: valentroSocialLinks.map(({href, icon}) => icon === "facebook" ? href : href.split("?")[0])
     },
     {
       "@type": "WebSite",

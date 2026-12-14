@@ -1,3 +1,5 @@
+export const valentroFacebookUrl = "https://www.facebook.com/profile.php?id=61597768580727#";
+
 export const valentroSocialLinks = [
   {
     label: "Instagram",
@@ -6,7 +8,7 @@ export const valentroSocialLinks = [
   },
   {
     label: "Facebook",
-    href: "https://www.facebook.com/share/14ji2RQyCwZ/?mibextid=wwXIfr",
+    href: valentroFacebookUrl,
     icon: "facebook"
   },
   {
