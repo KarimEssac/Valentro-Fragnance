@@ -188,6 +188,11 @@
       }
     }
   },
+  "support": {
+    "link": "Click Here",
+    "whatsAppLinkLabel": "Click Here to contact Valentro support on WhatsApp",
+    "cancelledOrderHelp": "This order is no longer active. Contact Valentro support on WhatsApp for help with a replacement order or refund status."
+  },
   "refund": {
     "metaTitle": "Returns & Exchanges Policy - VALENTRO",
     "metaDescription": "VALENTRO’s policy on returns, exchanges, and refunds, including how to report damaged, defective, or incorrect orders.",
@@ -217,10 +222,9 @@
       },
       "support": {
         "title": "06. Customer Support",
-        "body": "For any inquiries regarding returns, exchanges, or refunds, please reach out to our customer support team through our official communication channels.\n\nWe are always here to assist you."
+        "body": "For any inquiries regarding returns, exchanges, or refunds, please reach out to our customer support team on WhatsApp.\n\nWe are always here to assist you."
       }
     },
-    "contact": "Contact Customer Support",
     "signature": "An Experience Beyond Fragrance.",
     "closing": "Thank you for being part of our journey.",
     "productSummary": "You may request a return or exchange within 14 days of delivery. If your order arrives damaged, leaking, or with a manufacturing defect, contact us within 30 days of delivery. We review requests for opened or used fragrances individually.",
@@ -272,7 +276,7 @@
       },
       "contact": {
         "title": "10. Contact us",
-        "body": "For questions about these terms or an order, please contact our team at concierge@valentro.com."
+        "body": "For questions about these terms or an order, please contact our team on WhatsApp."
       }
     }
   }

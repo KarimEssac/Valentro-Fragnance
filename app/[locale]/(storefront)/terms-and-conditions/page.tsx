@@ -1,4 +1,5 @@
 import {pageMetadata} from "@/lib/seo";
+import {supportWhatsAppUrl} from "@/lib/support";
 import type {Metadata} from "next";
 import Link from "next/link";
 import {getTranslations} from "next-intl/server";
@@ -32,9 +33,10 @@ export async function generateMetadata({params}: TermsPageProps): Promise<Metada
 
 export default async function TermsAndConditionsPage({params}: TermsPageProps) {
   const {locale} = await params;
-  const [t, refund] = await Promise.all([
+  const [t, refund, support] = await Promise.all([
     getTranslations({locale, namespace: "terms"}),
-    getTranslations({locale, namespace: "refund"})
+    getTranslations({locale, namespace: "refund"}),
+    getTranslations({locale, namespace: "support"})
   ]);
   const isRtl = locale === "ar";
 
@@ -79,6 +81,18 @@ export default async function TermsAndConditionsPage({params}: TermsPageProps) {
                       {refund("viewPolicy")}
                     </Link>
                     .
+                  </>
+                ) : null}
+                {key === "contact" ? (
+                  <>
+                    {" "}
+                    <a
+                      href={supportWhatsAppUrl}
+                      aria-label={support("whatsAppLinkLabel")}
+                      className="text-deep-onyx underline decoration-warm-gold underline-offset-4 transition-colors hover:text-warm-gold"
+                    >
+                      {support("link")}
+                    </a>
                   </>
                 ) : null}
               </p>

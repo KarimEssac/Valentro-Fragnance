@@ -1,4 +1,5 @@
 import {pageMetadata} from "@/lib/seo";
+import {supportWhatsAppUrl} from "@/lib/support";
 import type {Metadata} from "next";
 import {getTranslations} from "next-intl/server";
 
@@ -21,7 +22,10 @@ export async function generateMetadata({
 
 export default async function RefundPolicyPage({params}: RefundPageProps) {
   const {locale} = await params;
-  const t = await getTranslations({locale, namespace: "refund"});
+  const [t, support] = await Promise.all([
+    getTranslations({locale, namespace: "refund"}),
+    getTranslations({locale, namespace: "support"})
+  ]);
 
   return (
     <main
@@ -54,10 +58,11 @@ export default async function RefundPolicyPage({params}: RefundPageProps) {
               </div>
               {section === "support" ? (
                 <a
-                  href="mailto:concierge@valentro.com"
-                  className="mt-6 inline-block bg-deep-onyx px-8 py-4 font-label-caps text-label-caps uppercase tracking-widest text-parchment-base transition-colors hover:bg-warm-gold"
+                  href={supportWhatsAppUrl}
+                  aria-label={support("whatsAppLinkLabel")}
+                  className="mt-6 inline-block bg-deep-onyx px-8 py-4 font-label-caps text-label-caps tracking-widest text-parchment-base transition-colors hover:bg-warm-gold"
                 >
-                  {t("contact")}
+                  {support("link")}
                 </a>
               ) : null}
             </section>

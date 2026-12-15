@@ -1,9 +1,11 @@
 import Link from "next/link";
 import {notFound} from "next/navigation";
+import {getTranslations} from "next-intl/server";
 import type {OrderStatus} from "@prisma/client";
 
 import InstapayPayment from "@/components/storefront/checkout/InstapayPayment";
 import {prisma} from "@/lib/prisma";
+import {supportWhatsAppUrl} from "@/lib/support";
 
 type OrderTrackingPageProps = {
   params: Promise<{
@@ -104,6 +106,7 @@ export default async function OrderTrackingPage({
   const address = addressFromSnapshot(order.addressSnapshot);
   const currentStep = statusIndex(order.status);
   const isCancelled = order.status === "CANCELLED";
+  const support = await getTranslations({locale, namespace: "support"});
   const createdAt = new Intl.DateTimeFormat(locale, {
     month: "short",
     day: "numeric",
@@ -163,8 +166,14 @@ export default async function OrderTrackingPage({
                   Order Cancelled
                 </h2>
                 <p className="mt-2 max-w-2xl text-sm leading-6 text-on-surface/75">
-                  This order is no longer active. Contact Valentro support if
-                  you need help with a replacement order or refund status.
+                  {support("cancelledOrderHelp")}{" "}
+                  <a
+                    href={supportWhatsAppUrl}
+                    aria-label={support("whatsAppLinkLabel")}
+                    className="text-parchment underline underline-offset-4 transition-colors hover:text-gold"
+                  >
+                    {support("link")}
+                  </a>
                 </p>
                 <div className="mt-4 grid gap-3 text-sm text-on-surface/75 sm:grid-cols-3">
                   <div className="border border-outline/70 bg-bg/40 p-3">
