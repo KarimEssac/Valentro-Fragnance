@@ -350,7 +350,7 @@ export default function CartClient() {
           </p>
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-[1fr_360px] lg:items-start lg:gap-10">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-10">
           <section className="space-y-3 lg:space-y-5">
             {items.map((item) => {
               const isCollection = item.itemType === "collection";
@@ -398,8 +398,8 @@ export default function CartClient() {
                     ) : null}
                   </Link>
 
-                  <div className="flex flex-1 items-center justify-between gap-3 lg:flex-row lg:items-start lg:justify-between lg:gap-5">
-                    <div className="flex flex-col min-w-0">
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-3 lg:flex-nowrap lg:items-start lg:gap-5">
+                    <div className="flex min-w-0 flex-col max-lg:flex-[1_1_8rem]">
                       <Link
                         href={itemHref}
                         onClick={
@@ -413,7 +413,7 @@ export default function CartClient() {
                       >
                         {item.name}
                       </Link>
-                      <div className="flex items-center gap-2 mt-0.5 text-xs text-on-surface/75 lg:hidden">
+                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-on-surface/75 lg:hidden">
                         <span className="label-caps font-semibold text-gold">
                           {itemMeta}
                         </span>
