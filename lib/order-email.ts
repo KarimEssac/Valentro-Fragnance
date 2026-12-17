@@ -43,6 +43,7 @@ export type OrderEmailOrder = {
   user: {
     name: string | null;
     email: string;
+    phone?: string | null;
   };
   items: OrderEmailItem[];
 };
@@ -172,9 +173,11 @@ function orderSummaryHtml(order: OrderEmailOrder) {
   </table>`;
 }
 
-function orderMetaHtml(order: OrderEmailOrder) {
+function orderMetaHtml(order: OrderEmailOrder, options?: {includePhone?: boolean}) {
   const address = addressFromSnapshot(order.addressSnapshot);
   const recipient = [address.firstName, address.lastName].filter(Boolean).join(" ") || order.user.name || order.user.email;
+  const phone = asText(address.phone || order.user.phone).trim();
+  const phoneHref = phone.replace(/[^\d+]/g, "");
   const deliveryAddress = [
     address.address,
     address.apartment,
@@ -202,6 +205,12 @@ function orderMetaHtml(order: OrderEmailOrder) {
         ${escapeHtml(recipient)}<br />${deliveryAddress}
       </td>
     </tr>
+    ${options?.includePhone && phone ? `<tr>
+      <td colspan="2" style="padding:0 18px 16px;color:#4B463E;font-size:13px;line-height:1.65;">
+        <span style="display:block;margin-bottom:5px;color:#7A6A4F;font-size:10px;letter-spacing:0.14em;text-transform:uppercase;">Phone</span>
+        ${phoneHref ? `<a href="tel:${escapeHtml(phoneHref)}" style="color:#201B11;text-decoration:none;"><strong>${escapeHtml(phone)}</strong></a>` : `<strong>${escapeHtml(phone)}</strong>`}
+      </td>
+    </tr>` : ""}
   </table>`;
 }
 
@@ -224,9 +233,13 @@ export function renderOrderEmailTemplate(
   const url = orderUrl(order);
 
   if (kind === "admin-order-placed") {
+    const address = addressFromSnapshot(order.addressSnapshot);
+    const phone = asText(address.phone || order.user.phone).trim();
+    const phoneLine = phone ? `\nPhone: ${phone}` : "";
     const previewText = `${customerName} placed ${itemLabel} in order ${number}.`;
     const message = `${customerName} has placed a new ${order.paymentMethod === "INSTAPAY" ? "InstaPay" : "cash on delivery"} order through the Valentro Atelier.${order.paymentMethod === "INSTAPAY" ? " Awaiting customer transfer and manual verification." : ""}`;
-    const content = `${statusPill("New order")}${meta}${items}${summary}`;
+    const adminMeta = orderMetaHtml(order, {includePhone: true});
+    const content = `${statusPill("New order")}${adminMeta}${items}${summary}`;
 
     return {
       kind,
@@ -235,7 +248,7 @@ export function renderOrderEmailTemplate(
       trigger: "When a customer places an order",
       subject: `New order received · ${number}`,
       previewText,
-      text: `${previewText}\n\n${message}\n\n${number}\n${date(order.createdAt)}\n\n${order.items.map((item) => `${item.fragranceNameEn} ${item.sizeML}ml x ${item.quantity} — ${price(item.totalPrice)}`).join("\n")}\n\nTotal: ${price(order.total)}`,
+      text: `${previewText}\n\n${message}\n\n${number}\n${date(order.createdAt)}${phoneLine}\n\n${order.items.map((item) => `${item.fragranceNameEn} ${item.sizeML}ml x ${item.quantity} — ${price(item.totalPrice)}`).join("\n")}\n\nTotal: ${price(order.total)}`,
       html: emailShell({
         previewText,
         heading: "A new order has arrived",
@@ -400,7 +413,8 @@ async function findOrderForEmail(orderId: string) {
       user: {
         select: {
           name: true,
-          email: true
+          email: true,
+          phone: true
         }
       },
       items: {

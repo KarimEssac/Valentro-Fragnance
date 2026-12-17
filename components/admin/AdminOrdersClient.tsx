@@ -66,6 +66,26 @@ const statusOptions = [
 ];
 
 const editableStatuses = statusOptions.filter((option) => option !== "ALL");
+const ORDERS_PER_PAGE = 10;
+
+function visiblePages(currentPage: number, totalPages: number): (number | "ellipsis")[] {
+  if (totalPages <= 7) {
+    return Array.from({length: totalPages}, (_, index) => index + 1);
+  }
+
+  const pages: (number | "ellipsis")[] = [1];
+  const start = Math.max(2, currentPage - 1);
+  const end = Math.min(totalPages - 1, currentPage + 1);
+
+  if (start > 2) pages.push("ellipsis");
+  for (let page = start; page <= end; page += 1) {
+    pages.push(page);
+  }
+  if (end < totalPages - 1) pages.push("ellipsis");
+
+  pages.push(totalPages);
+  return pages;
+}
 
 function StatusBadge({status}: {status: string}) {
   const classes: Record<string, string> = {
@@ -126,6 +146,7 @@ export default function AdminOrdersClient({
   const [orderRows, setOrderRows] = useState(orders);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("ALL");
+  const [currentPage, setCurrentPage] = useState(1);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(
     orders[0]?.id ?? null
   );
@@ -178,6 +199,18 @@ export default function AdminOrdersClient({
       return matchesStatus && matchesQuery;
     });
   }, [orderRows, query, status]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredOrders.length / ORDERS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
+  const pageStartIndex = (safePage - 1) * ORDERS_PER_PAGE;
+  const paginatedOrders = useMemo(
+    () => filteredOrders.slice(pageStartIndex, pageStartIndex + ORDERS_PER_PAGE),
+    [filteredOrders, pageStartIndex]
+  );
+  const paginationItems = useMemo(
+    () => visiblePages(safePage, totalPages),
+    [safePage, totalPages]
+  );
 
   const currentSummary = useMemo(
     () => ({
@@ -416,7 +449,7 @@ export default function AdminOrdersClient({
   }
 
   return (
-    <section className="mx-auto max-w-container px-gutter py-10 text-parchment sm:py-12 lg:px-16">
+    <section className="mx-auto w-full max-w-[1680px] px-gutter py-10 text-parchment sm:py-12 lg:px-8 xl:px-10">
       <header className="mb-12 border-b border-outline/70 pb-6">
         <p className="label-caps mb-3 text-gold">Admin Console</p>
         <h1 className="font-serif text-[clamp(2.4rem,5vw,4rem)] leading-tight">
@@ -440,7 +473,10 @@ export default function AdminOrdersClient({
         <div className="relative w-full lg:max-w-xl">
           <input
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setCurrentPage(1);
+            }}
             placeholder="Search order ID, customer, email, status, or item"
             className="w-full border-0 border-b border-outline bg-transparent px-0 pb-3 pl-9 text-base text-parchment outline-none placeholder:text-on-surface/50 focus:border-gold focus:ring-0"
           />
@@ -461,7 +497,10 @@ export default function AdminOrdersClient({
         <ValentroSelect
           wrapperClassName="sm:w-auto sm:min-w-48"
             value={status}
-            onChange={(event) => setStatus(event.target.value)}
+            onChange={(event) => {
+              setStatus(event.target.value);
+              setCurrentPage(1);
+            }}
             aria-label="Filter orders by status"
           >
             {statusOptions.map((option) => (
@@ -478,11 +517,11 @@ export default function AdminOrdersClient({
         </p>
       ) : null}
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_420px]">
-        <section className="border-t border-parchment pt-2">
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px] 2xl:grid-cols-[minmax(0,1fr)_390px]">
+        <section className="min-w-0 border-t border-parchment pt-2">
           <div className="space-y-3 md:hidden">
-            {filteredOrders.length > 0 ? (
-              filteredOrders.map((order) => (
+            {paginatedOrders.length > 0 ? (
+              paginatedOrders.map((order) => (
                 <article
                   key={order.id}
                   className={`border border-outline/50 bg-surface/70 p-4 ${
@@ -542,59 +581,67 @@ export default function AdminOrdersClient({
           </div>
 
           <div className="hidden overflow-x-auto md:block">
-            <table className="w-full min-w-[980px] border-collapse text-left">
+            <table className="w-full min-w-[780px] border-collapse text-left">
               <thead>
                 <tr className="border-b border-outline/70">
-                  <th className="label-caps py-5 pr-6 text-on-surface/70">Order ID</th>
-                  <th className="label-caps px-6 py-5 text-on-surface/70">Date</th>
-                  <th className="label-caps px-6 py-5 text-on-surface/70">Customer</th>
-                  <th className="label-caps px-6 py-5 text-on-surface/70">Items</th>
-                  <th className="label-caps px-6 py-5 text-right text-on-surface/70">Total</th>
-                  <th className="label-caps px-6 py-5 text-on-surface/70">Status</th>
-                  <th className="label-caps py-5 pl-6 text-on-surface/70">Action</th>
+                  <th className="label-caps whitespace-nowrap py-4 pr-3 text-on-surface/70 xl:pr-4">Order ID</th>
+                  <th className="label-caps whitespace-nowrap px-3 py-4 text-on-surface/70 xl:px-4">Date</th>
+                  <th className="label-caps whitespace-nowrap px-3 py-4 text-on-surface/70 xl:px-4">Customer</th>
+                  <th className="label-caps whitespace-nowrap px-3 py-4 text-on-surface/70 xl:px-4">Items</th>
+                  <th className="label-caps whitespace-nowrap px-3 py-4 text-right text-on-surface/70 xl:px-4">Total</th>
+                  <th className="label-caps whitespace-nowrap px-3 py-4 text-on-surface/70 xl:px-4">Status</th>
+                  <th className="label-caps sticky right-0 z-10 whitespace-nowrap border-l border-outline/45 bg-surface-hi py-4 pl-4 pr-3 text-right text-on-surface/70 shadow-[-8px_0_16px_-12px_rgba(47,36,27,0.22)]">Action</th>
                 </tr>
               </thead>
               <tbody className="text-sm text-parchment">
-                {filteredOrders.length > 0 ? (
-                  filteredOrders.map((order) => (
-                    <tr
-                      key={order.id}
-                      className={`border-b border-outline/35 transition-colors hover:bg-surface/70 ${
-                        selectedOrder?.id === order.id ? "bg-surface/70" : ""
-                      }`}
-                    >
-                      <td className="py-5 pr-6 font-serif text-lg">{order.shortId}</td>
-                      <td className="px-6 py-5 text-on-surface/70">
-                        {dateFormatter.format(new Date(order.createdAt))}
-                      </td>
-                      <td className="px-6 py-5">
-                        <p>{order.customerName}</p>
-                        <p className="mt-1 text-xs text-on-surface/60">
-                          {order.customerEmail}
-                        </p>
-                      </td>
-                      <td className="max-w-[260px] px-6 py-5 text-on-surface/75">
-                        <p className="truncate">{order.itemsPreview}</p>
-                        <p className="mt-1 text-xs">{order.itemCount} items</p>
-                      </td>
-                      <td className="px-6 py-5 text-right font-serif text-lg">
-                        {currencyFormatter.format(Number(order.total))}
-                      </td>
-                      <td className="px-6 py-5">
-                        <StatusBadge status={order.status} />
-                        <p className="mt-2 text-xs text-gold">{order.paymentMethod === "INSTAPAY" ? order.instapayVerifiedAt ? "InstaPay verified" : order.instapayClaimedAt ? "InstaPay · claims paid" : "InstaPay · awaiting" : "Cash on delivery"}</p>
-                      </td>
-                      <td className="py-5 pl-6">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedOrderId(order.id)}
-                          className="label-caps text-gold transition-colors hover:text-parchment"
+                {paginatedOrders.length > 0 ? (
+                  paginatedOrders.map((order) => {
+                    const isSelected = selectedOrder?.id === order.id;
+
+                    return (
+                      <tr
+                        key={order.id}
+                        className={`group border-b border-outline/35 transition-colors hover:bg-surface ${
+                          isSelected ? "bg-surface" : ""
+                        }`}
+                      >
+                        <td className="whitespace-nowrap py-4 pr-3 font-serif text-base xl:pr-4 xl:text-lg">{order.shortId}</td>
+                        <td className="whitespace-nowrap px-3 py-4 text-on-surface/70 xl:px-4">
+                          {dateFormatter.format(new Date(order.createdAt))}
+                        </td>
+                        <td className="max-w-[220px] px-3 py-4 xl:px-4">
+                          <p className="truncate">{order.customerName}</p>
+                          <p className="mt-1 truncate text-xs text-on-surface/60">
+                            {order.customerEmail}
+                          </p>
+                        </td>
+                        <td className="max-w-[220px] px-3 py-4 text-on-surface/75 xl:px-4">
+                          <p className="truncate">{order.itemsPreview}</p>
+                          <p className="mt-1 text-xs">{order.itemCount} items</p>
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-4 text-right font-serif text-base xl:px-4 xl:text-lg">
+                          {currencyFormatter.format(Number(order.total))}
+                        </td>
+                        <td className="px-3 py-4 xl:px-4">
+                          <StatusBadge status={order.status} />
+                          <p className="mt-2 whitespace-nowrap text-xs text-gold">{order.paymentMethod === "INSTAPAY" ? order.instapayVerifiedAt ? "InstaPay verified" : order.instapayClaimedAt ? "InstaPay · claims paid" : "InstaPay · awaiting" : "Cash on delivery"}</p>
+                        </td>
+                        <td
+                          className={`sticky right-0 z-10 whitespace-nowrap border-l border-outline/35 py-4 pl-4 pr-3 text-right shadow-[-8px_0_16px_-12px_rgba(47,36,27,0.22)] transition-colors ${
+                            isSelected ? "bg-surface" : "bg-surface-hi group-hover:bg-surface"
+                          }`}
                         >
-                          Details
-                        </button>
-                      </td>
-                    </tr>
-                  ))
+                          <button
+                            type="button"
+                            onClick={() => setSelectedOrderId(order.id)}
+                            className="label-caps text-gold transition-colors hover:text-parchment"
+                          >
+                            Details
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })
                 ) : (
                   <tr>
                     <td colSpan={7} className="py-12 text-center text-on-surface/70">
@@ -606,22 +653,75 @@ export default function AdminOrdersClient({
             </table>
           </div>
 
-          <div className="mt-6 flex flex-col gap-3 text-on-surface/70 sm:flex-row sm:items-center sm:justify-between">
-            <p className="label-caps">
-              Showing {filteredOrders.length} of {orderRows.length} orders
-            </p>
-            {(query || status !== "ALL") && (
-              <button
-                type="button"
-                onClick={() => {
-                  setQuery("");
-                  setStatus("ALL");
-                }}
-                className="label-caps text-gold transition-colors hover:text-parchment"
-              >
-                Clear Filters
-              </button>
-            )}
+          <div className="mt-6 flex flex-col gap-4 text-on-surface/70 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+              <p className="label-caps">
+                {filteredOrders.length === 0
+                  ? `Showing 0 of ${orderRows.length} orders`
+                  : `Showing ${pageStartIndex + 1}–${pageStartIndex + paginatedOrders.length} of ${filteredOrders.length} orders${
+                      filteredOrders.length !== orderRows.length ? ` (${orderRows.length} total)` : ""
+                    }`}
+              </p>
+              {(query || status !== "ALL") && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuery("");
+                    setStatus("ALL");
+                    setCurrentPage(1);
+                  }}
+                  className="label-caps text-gold transition-colors hover:text-parchment"
+                >
+                  Clear Filters
+                </button>
+              )}
+            </div>
+
+            {totalPages > 1 ? (
+              <nav aria-label="Orders pagination" className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage(safePage - 1)}
+                  disabled={safePage === 1}
+                  className="label-caps min-h-9 border border-outline px-3 text-parchment transition-colors hover:border-gold hover:text-gold disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Previous
+                </button>
+                {paginationItems.map((item, index) =>
+                  item === "ellipsis" ? (
+                    <span
+                      key={`ellipsis-${index}`}
+                      aria-hidden="true"
+                      className="px-1 text-sm text-on-surface/50"
+                    >
+                      …
+                    </span>
+                  ) : (
+                    <button
+                      key={item}
+                      type="button"
+                      aria-current={item === safePage ? "page" : undefined}
+                      onClick={() => setCurrentPage(item)}
+                      className={`label-caps min-h-9 min-w-9 border px-2.5 transition-colors ${
+                        item === safePage
+                          ? "border-gold bg-parchment text-surface-hi"
+                          : "border-outline text-parchment hover:border-gold hover:text-gold"
+                      }`}
+                    >
+                      {item}
+                    </button>
+                  )
+                )}
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage(safePage + 1)}
+                  disabled={safePage === totalPages}
+                  className="label-caps min-h-9 border border-outline px-3 text-parchment transition-colors hover:border-gold hover:text-gold disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Next
+                </button>
+              </nav>
+            ) : null}
           </div>
         </section>
 
