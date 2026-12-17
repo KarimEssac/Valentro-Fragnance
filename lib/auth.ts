@@ -1,16 +1,17 @@
-import {randomBytes} from "crypto";
-import {compare, hash} from "bcryptjs";
-import type {Role} from "@prisma/client";
-import type {NextAuthOptions, Session, User} from "next-auth";
-import type {JWT} from "next-auth/jwt";
+import {compare} from "bcryptjs";
+import type {NextAuthOptions} from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 
+import {normalizeEmail} from "@/lib/email-address";
 import {prisma} from "@/lib/prisma";
+import {privateKey, requestIp, takeRequestSlot} from "@/lib/request-limits";
 
-type AuthorizedUser = User & {
-  id: string;
-  role: Role;
-};
+export function isReservedAdminEmail(email: string) {
+  return [process.env.ADMIN_EMAIL, process.env.NEXT_PUBLIC_ADMIN_EMAIL]
+    .some((value) => value?.trim().toLowerCase() === email);
+}
+
+const identitySelect = {id: true, email: true, name: true, role: true} as const;
 
 export const authOptions: NextAuthOptions = {
   providers: [
@@ -19,98 +20,74 @@ export const authOptions: NextAuthOptions = {
       credentials: {
         email: {label: "Email", type: "email"},
         password: {label: "Password", type: "password"},
-        name: {label: "Name", type: "text"}
+        token: {label: "Sign-in token", type: "text"}
       },
-      async authorize(credentials) {
-        const email = credentials?.email?.toLowerCase().trim();
-        const password = credentials?.password ?? "";
-        const name = credentials?.name?.trim();
+      async authorize(credentials, request) {
+        try {
+          const headers = new Headers(request.headers);
+          const ip = requestIp(headers);
+          const token = credentials?.token;
+          if (typeof token === "string" && /^[a-f0-9]{64}$/.test(token)) {
+            if (!(await takeRequestSlot("sign-in-link", ip, 40, 15))) return null;
+            const tokenHash = privateKey(`customer-sign-in:${token}`);
+            return await prisma.$transaction(async (tx) => {
+              const link = await tx.customerSignInToken.findUnique({where: {tokenHash}});
+              if (!link || link.expiresAt <= new Date() || isReservedAdminEmail(link.email)) return null;
+              const consumed = await tx.customerSignInToken.deleteMany({
+                where: {tokenHash, expiresAt: {gt: new Date()}}
+              });
+              if (!consumed.count) return null;
 
-        if (!email) {
+              const user = await tx.user.upsert({
+                where: {email: link.email},
+                update: {},
+                create: {email: link.email, passwordHash: ""},
+                select: {...identitySelect, deletedAt: true}
+              });
+              return user.role === "CUSTOMER" && !user.deletedAt ? user : null;
+            });
+          }
+
+          const email = normalizeEmail(credentials?.email);
+          const password = credentials?.password;
+          if (!email || !password || password.length > 80) return null;
+          if (!(await takeRequestSlot("staff-sign-in", ip, 12, 15))) return null;
+
+          const admin = await prisma.user.findUnique({
+            where: {email},
+            select: {...identitySelect, passwordHash: true, deletedAt: true}
+          });
+          if (admin?.role !== "ADMIN" || admin.deletedAt || !(await compare(password, admin.passwordHash))) return null;
+
+          const {id, name, role} = admin;
+          return {id, email, name, role};
+        } catch {
+          console.error("Sign-in authorization failed");
           return null;
         }
-
-        const adminEmail = process.env.NEXT_PUBLIC_ADMIN_EMAIL?.toLowerCase().trim();
-
-        const existingUser = await prisma.user.findUnique({
-          where: {email},
-          select: {
-            id: true,
-            email: true,
-            name: true,
-            passwordHash: true,
-            role: true
-          }
-        });
-
-        const isSystemAdmin = adminEmail && email === adminEmail;
-        const isDbAdmin = existingUser?.role === "ADMIN";
-
-        if (isSystemAdmin || isDbAdmin) {
-          if (!existingUser) {
-            return null; // Admin user must be seeded in database
-          }
-          const passwordMatches = await compare(password, existingUser.passwordHash);
-          if (!passwordMatches) {
-            return null;
-          }
-          return {
-            id: existingUser.id,
-            email: existingUser.email,
-            name: existingUser.name,
-            role: existingUser.role
-          };
-        }
-
-        const user = await prisma.user.upsert({
-          where: {email},
-          update: {
-            ...(name ? {name} : {})
-          },
-          create: {
-            email,
-            passwordHash: await hash(randomBytes(32).toString("hex"), 12),
-            name: name || null
-          },
-          select: {
-            id: true,
-            email: true,
-            name: true,
-            role: true
-          }
-        });
-
-        return user;
       }
     })
   ],
-  pages: {
-    signIn: "/login"
-  },
-  session: {
-    strategy: "jwt",
-    maxAge: 60 * 60 * 24 * 180,
-    updateAge: 60 * 60 * 24
-  },
-  jwt: {
-    maxAge: 60 * 60 * 24 * 180
-  },
+  pages: {signIn: "/login"},
+  session: {strategy: "jwt", maxAge: 60 * 60 * 24 * 30},
   callbacks: {
-    async jwt({token, user}: {token: JWT; user?: AuthorizedUser}) {
+    async jwt({token, user}) {
       if (user) {
         token.id = user.id;
         token.role = user.role;
+        token.verifiedIdentity = true;
       }
-
       return token;
     },
-    async session({session, token}: {session: Session; token: JWT}) {
-      if (session.user) {
-        session.user.id = token.id;
-        session.user.role = token.role;
+    async session({session, token}) {
+      if (!session.user || !token.id || (!token.verifiedIdentity && token.role !== "ADMIN")) {
+        return {expires: session.expires};
       }
-
-      return session;
+      const user = await prisma.user.findFirst({
+        where: {id: token.id, deletedAt: null, role: token.role},
+        select: identitySelect
+      });
+      return user ? {...session, user} : {expires: session.expires};
     }
   }
 };

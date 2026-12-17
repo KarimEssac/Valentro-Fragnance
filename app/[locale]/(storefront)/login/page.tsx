@@ -38,8 +38,7 @@ export default async function LoginPage({params}: LoginPageProps) {
             {t("login")}
           </h1>
           <p className="mt-3 text-sm leading-6 text-on-surface/75">
-            Enter your email to access member offers. New emails are created
-            automatically.
+            Use a secure email link to sign in and access member offers.
           </p>
           <LoginClient defaultCallbackUrl={defaultCallbackUrl} />
         </section>

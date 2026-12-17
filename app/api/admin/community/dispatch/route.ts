@@ -2,6 +2,7 @@ import {NextResponse} from "next/server";
 import type {NextRequest} from "next/server";
 
 import {isAdminRequest} from "@/lib/admin-auth";
+import {normalizeEmail} from "@/lib/email-address";
 import {renderNewsletterEmailTemplate} from "@/lib/newsletter-email";
 import {uploadNewsletterImage} from "@/lib/newsletter-images";
 import {prisma} from "@/lib/prisma";
@@ -81,7 +82,7 @@ export async function POST(request: NextRequest) {
   });
 
   const deliverableSubscribers = subscribers.filter(
-    (subscriber) => !isBlockedTestAddress(subscriber.email)
+    (subscriber) => normalizeEmail(subscriber.email) !== null && !isBlockedTestAddress(subscriber.email)
   );
   const skippedCount = subscribers.length - deliverableSubscribers.length;
 
@@ -105,7 +106,7 @@ export async function POST(request: NextRequest) {
       {
         message:
           skippedCount > 0
-            ? "Only blocked test addresses were found. Use delivered@resend.dev for testing."
+            ? "There are no valid subscribers eligible for dispatch."
             : "There are no newsletter subscribers to email."
       },
       {status: 400}
@@ -166,6 +167,6 @@ export async function POST(request: NextRequest) {
   return NextResponse.json({
     message: `Dispatch sent to ${deliverableSubscribers.length} subscriber${
       deliverableSubscribers.length === 1 ? "" : "s"
-    }${skippedCount > 0 ? `; skipped ${skippedCount} blocked test address${skippedCount === 1 ? "" : "es"}.` : "."}`
+    }${skippedCount > 0 ? `; skipped ${skippedCount} invalid or test address${skippedCount === 1 ? "" : "es"}.` : "."}`
   });
 }

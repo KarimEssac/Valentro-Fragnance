@@ -3,10 +3,11 @@ import {getServerSession} from "next-auth";
 import type {Session} from "next-auth";
 
 import {authOptions} from "@/lib/auth";
+import {normalizeEmail} from "@/lib/email-address";
 import {prisma} from "@/lib/prisma";
+import {requestIp, takeRequestSlot} from "@/lib/request-limits";
 import {sendRestockDemandOwnerEmail} from "@/lib/restock-notifications";
 
-const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const idPattern = /^[A-Za-z0-9_-]{8,64}$/;
 
 type RestockRequestPayload = {
@@ -21,16 +22,19 @@ export async function POST(request: Request) {
     const payload = (await request.json()) as RestockRequestPayload;
     const variantId =
       typeof payload.variantId === "string" ? payload.variantId.trim() : "";
-    const email =
-      typeof payload.email === "string" ? payload.email.trim().toLowerCase() : "";
+    const email = normalizeEmail(payload.email);
     const locale = payload.locale === "ar" ? "ar" : "en";
 
     if (!idPattern.test(variantId)) {
       return NextResponse.json({message: "Fragrance size is invalid"}, {status: 400});
     }
 
-    if (!email || email.length > 254 || !emailPattern.test(email)) {
+    if (!email) {
       return NextResponse.json({message: "Enter a valid email address"}, {status: 400});
+    }
+    if (!(await takeRequestSlot("restock-ip", requestIp(request.headers), 30, 60)) ||
+        !(await takeRequestSlot("restock-email", email, 12, 60))) {
+      return NextResponse.json({message: "Too many requests. Please try again later."}, {status: 429});
     }
 
     const variant = await prisma.fragranceVariant.findFirst({

@@ -1,6 +1,7 @@
 import type {OrderStatus} from "@prisma/client";
 
 import AdminCommunityClient from "@/components/admin/AdminCommunityClient";
+import {guestOrderOwnerId} from "@/lib/order-reservations";
 import {prisma} from "@/lib/prisma";
 
 type AdminCommunityPageProps = {
@@ -45,6 +46,7 @@ export default async function AdminCommunityPage({
   const {locale} = await params;
   const [users, userOrderTotals, subscribers, reviews, restockRequests] = await Promise.all([
     prisma.user.findMany({
+      where: {deletedAt: null, id: {not: guestOrderOwnerId}},
       orderBy: {createdAt: "desc"},
       select: {
         id: true,
@@ -264,7 +266,7 @@ export default async function AdminCommunityPage({
         }
       }))}
       restockDemand={restockDemand}
-      totalSpent={accounts.reduce((sum, account) => sum + account.spent, 0)}
+      totalSpent={userOrderTotals.reduce((sum, total) => sum + Number(total._sum.total ?? 0), 0)}
     />
   );
 }

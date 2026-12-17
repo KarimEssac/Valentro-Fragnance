@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import {useEffect, useMemo, useState} from "react";
+import {useEffect, useMemo, useRef, useState} from "react";
 
 type CommunityAccount = {
   id: string;
@@ -104,6 +104,10 @@ export default function AdminCommunityClient({
   const [reviewStatus, setReviewStatus] = useState("");
   const [busyReviewId, setBusyReviewId] = useState<string | null>(null);
   const [reviewToDelete, setReviewToDelete] = useState<string | null>(null);
+  const [removedAccountIds, setRemovedAccountIds] = useState<string[]>([]);
+  const [busyAccountId, setBusyAccountId] = useState<string | null>(null);
+  const [accountStatus, setAccountStatus] = useState("");
+  const accountsPanel = useRef<HTMLDivElement>(null);
 
   const currency = useMemo(
     () =>
@@ -114,7 +118,7 @@ export default function AdminCommunityClient({
       }),
     [locale]
   );
-  const topAccounts = accounts.slice(0, 8);
+  const visibleAccounts = accounts.filter((account) => !removedAccountIds.includes(account.id));
   const recentSubscribers = subscribers.slice(0, 8);
   const selectedTestimonials = communityReviews.filter((review) => review.isTestimonial).length;
   const activeRestockRequests = restockDemand.reduce(
@@ -127,6 +131,30 @@ export default function AdminCommunityClient({
       if (imagePreview) URL.revokeObjectURL(imagePreview);
     };
   }, [imagePreview]);
+
+  async function deleteAccount(account: CommunityAccount) {
+    if (!window.confirm("Delete the customer account for " + account.email + "? Order records will be retained.")) return;
+    setBusyAccountId(account.id);
+    setAccountStatus("");
+    try {
+      const csrf = await fetch("/api/orders/csrf", {cache: "no-store"});
+      const {token} = await csrf.json() as {token?: string};
+      if (!csrf.ok || !token) throw new Error("Unable to verify the request.");
+      const response = await fetch("/api/admin/community/accounts/" + encodeURIComponent(account.id), {
+        method: "DELETE",
+        headers: {"X-CSRF-Token": token}
+      });
+      const data = await response.json() as {message?: string};
+      if (!response.ok) throw new Error(data.message || "Unable to delete this account.");
+      setRemovedAccountIds((ids) => [...ids, account.id]);
+      setCommunityReviews((rows) => rows.filter((review) => review.userEmail !== account.email));
+      setAccountStatus(data.message ?? "Account deleted.");
+    } catch (error) {
+      setAccountStatus(error instanceof Error ? error.message : "Unable to delete this account.");
+    } finally {
+      setBusyAccountId(null);
+    }
+  }
 
   async function toggleReviewTestimonial(review: CommunityReview) {
     setBusyReviewId(review.id);
@@ -241,7 +269,7 @@ export default function AdminCommunityClient({
       <div className="mb-12 grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-5">
         <div className="border border-outline/60 bg-surface/70 p-4 sm:p-6">
           <p className="label-caps mb-4 text-gold">Total Accounts</p>
-          <p className="font-serif text-4xl">{accounts.length}</p>
+          <p className="font-serif text-4xl">{visibleAccounts.length}</p>
           <p className="mt-2 text-sm text-on-surface/65">registered profiles</p>
         </div>
         <div className="border border-outline/60 bg-surface/70 p-4 sm:p-6">
@@ -266,94 +294,42 @@ export default function AdminCommunityClient({
         </div>
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-[1.35fr_0.8fr]">
+      <div className="grid gap-6">
         <section className="border border-outline/60 bg-surface/70 p-4 sm:p-6">
           <div className="mb-6 flex flex-col gap-3 border-b border-outline/60 pb-5 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
             <div>
               <p className="label-caps mb-2 text-gold">Patron Registry</p>
               <h2 className="font-serif text-3xl">Accounts</h2>
             </div>
-            <span className="label-caps text-on-surface/60">
-              {accounts.length} profiles
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="label-caps text-on-surface/60">{visibleAccounts.length} profiles</span>
+              <button type="button" aria-label="Scroll accounts up" className="border border-outline px-2"
+                onClick={() => accountsPanel.current?.scrollBy({top: -300, behavior: "smooth"})}>↑</button>
+              <button type="button" aria-label="Scroll accounts down" className="border border-outline px-2"
+                onClick={() => accountsPanel.current?.scrollBy({top: 300, behavior: "smooth"})}>↓</button>
+            </div>
           </div>
 
-          <div className="max-h-[430px] space-y-3 overflow-y-auto pr-2 md:hidden">
-            {topAccounts.map((account) => (
-              <article
-                key={account.id}
-                className="border border-outline/45 bg-surface-hi/60 p-4"
-              >
-                <div className="min-w-0">
-                  <p className="truncate font-semibold text-parchment">
-                    {account.name ?? account.email}
-                  </p>
-                  <p className="mt-1 break-all text-xs text-on-surface/65">
-                    {account.email}
-                  </p>
-                </div>
-                <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
-                  <div>
-                    <p className="label-caps text-[10px] text-on-surface/55">Role</p>
-                    <p className="mt-1 text-gold">{account.role}</p>
-                  </div>
-                  <div>
-                    <p className="label-caps text-[10px] text-on-surface/55">Since</p>
-                    <p className="mt-1 text-on-surface/75">
-                      {formatDate(locale, account.createdAt)}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="label-caps text-[10px] text-on-surface/55">Orders</p>
-                    <p className="mt-1 text-on-surface/75">{account.orderCount}</p>
-                  </div>
-                  <div>
-                    <p className="label-caps text-[10px] text-on-surface/55">Spent</p>
-                    <p className="mt-1 font-semibold">
-                      {currency.format(account.spent)}
-                    </p>
-                  </div>
-                </div>
+          {accountStatus && <p role="status" className="mb-4 text-sm text-on-surface/75">{accountStatus}</p>}
+          <div ref={accountsPanel} tabIndex={0} aria-label="Accounts"
+            className="grid max-h-[430px] grid-cols-1 gap-3 overflow-y-auto pr-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+            {visibleAccounts.map((account) => (
+              <article key={account.id} className="flex min-w-0 flex-col border border-outline/45 bg-surface-hi/60 p-3 sm:p-4">
+                <p className="break-words font-semibold text-parchment">{account.name ?? account.email}</p>
+                <p className="mt-1 break-all text-xs text-on-surface/65">{account.email}</p>
+                <p className="mt-3 text-xs text-gold">{account.role} · {formatDate(locale, account.createdAt)}</p>
+                <p className="mb-3 mt-2 text-sm text-on-surface/75">
+                  {account.orderCount} {account.orderCount === 1 ? "order" : "orders"} · {currency.format(account.spent)}
+                </p>
+                {account.role === "CUSTOMER" && (
+                  <button type="button" disabled={Boolean(busyAccountId)} onClick={() => void deleteAccount(account)}
+                    className="mt-auto self-start border border-outline/70 px-2 py-1 text-xs hover:border-parchment disabled:opacity-50">
+                    {busyAccountId === account.id ? "Deleting…" : "Delete account"}
+                  </button>
+                )}
               </article>
             ))}
-          </div>
-
-          <div className="hidden max-h-[366px] overflow-y-auto pr-2 md:block">
-            <table className="w-full min-w-[720px] text-left text-sm">
-              <thead className="label-caps border-b border-outline/60 text-[10px] text-on-surface/65">
-                <tr>
-                  <th className="py-3 pr-4 font-semibold">Account</th>
-                  <th className="px-4 py-3 font-semibold">Role</th>
-                  <th className="px-4 py-3 font-semibold">Member Since</th>
-                  <th className="px-4 py-3 text-right font-semibold">Orders</th>
-                  <th className="py-3 pl-4 text-right font-semibold">Spent</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-outline/50">
-                {topAccounts.map((account) => (
-                  <tr key={account.id}>
-                    <td className="py-4 pr-4">
-                      <p className="font-semibold text-parchment">
-                        {account.name ?? account.email}
-                      </p>
-                      <p className="mt-1 text-xs text-on-surface/65">{account.email}</p>
-                    </td>
-                    <td className="px-4 py-4">
-                      <span className="label-caps text-gold">{account.role}</span>
-                    </td>
-                    <td className="px-4 py-4 text-on-surface/75">
-                      {formatDate(locale, account.createdAt)}
-                    </td>
-                    <td className="px-4 py-4 text-right text-on-surface/75">
-                      {account.orderCount}
-                    </td>
-                    <td className="py-4 pl-4 text-right font-semibold">
-                      {currency.format(account.spent)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            {visibleAccounts.length === 0 && <p className="text-sm text-on-surface/65">No accounts to display.</p>}
           </div>
         </section>
 

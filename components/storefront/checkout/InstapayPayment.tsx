@@ -8,15 +8,24 @@ type Props = {
   total: string;
   locale: string;
   initialClaimToken?: string | null;
+  expiresAt?: string | null;
   claimed: boolean;
   verified: boolean;
 };
 
-export default function InstapayPayment({orderId, total, locale, initialClaimToken, claimed, verified}: Props) {
+export default function InstapayPayment({orderId, total, locale, initialClaimToken, expiresAt, claimed, verified}: Props) {
   const [claimToken, setClaimToken] = useState(initialClaimToken ?? "");
   const [csrfToken, setCsrfToken] = useState("");
   const [isClaimed, setIsClaimed] = useState(claimed);
   const [busy, setBusy] = useState(false);
+  const [expired, setExpired] = useState(false);
+
+  useEffect(() => {
+    if (!expiresAt) return;
+    const duration = Date.parse(expiresAt) - Date.now();
+    const timer = window.setTimeout(() => setExpired(true), Math.max(0, duration));
+    return () => window.clearTimeout(timer);
+  }, [expiresAt]);
   const [message, setMessage] = useState("");
   const amount = new Intl.NumberFormat(locale, {style: "currency", currency: "EGP"}).format(Number(total));
 
@@ -73,10 +82,22 @@ export default function InstapayPayment({orderId, total, locale, initialClaimTok
     );
   }
 
+  if (expired) {
+    return (
+      <section className="border border-outline bg-surface p-5 text-parchment sm:p-7" role="status">
+        <h2 className="font-serif text-3xl">Reservation expired</h2>
+        <p className="mt-3 text-sm">If you already sent a transfer, contact Valentro with your order number before paying again.</p>
+      </section>
+    );
+  }
+
   return (
     <section className="border border-outline bg-surface p-5 text-parchment sm:p-7">
       <p className="label-caps text-gold">InstaPay transfer</p>
       <h2 className="mt-2 font-serif text-3xl">Complete your payment</h2>
+      {expiresAt && <p className="mt-2 text-sm text-gold">Reserved until {new Intl.DateTimeFormat(locale, {
+        hour: "numeric", minute: "2-digit", timeZone: "Africa/Cairo", timeZoneName: "short"
+      }).format(new Date(expiresAt))}.</p>}
       <p className="mt-3 text-sm leading-6 text-on-surface/75">
         Your order is reserved. Transfer the exact amount below, then tell us once you have sent it. We will verify the transfer manually before preparing your order.
       </p>

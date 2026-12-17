@@ -2,6 +2,7 @@ import {getTranslations} from "next-intl/server";
 
 import AdminShell from "@/components/admin/AdminShell";
 import AdminCouponsClient from "@/components/admin/AdminCouponsClient";
+import {guestOrderOwnerId} from "@/lib/order-reservations";
 import {prisma} from "@/lib/prisma";
 
 type AdminCouponsPageProps = {
@@ -32,7 +33,7 @@ export default async function AdminCouponsPage({params}: AdminCouponsPageProps) 
       }
     }),
     prisma.user.findMany({
-      where: {role: "CUSTOMER"},
+      where: {role: "CUSTOMER", deletedAt: null, id: {not: guestOrderOwnerId}},
       orderBy: [{createdAt: "desc"}],
       select: {
         id: true,

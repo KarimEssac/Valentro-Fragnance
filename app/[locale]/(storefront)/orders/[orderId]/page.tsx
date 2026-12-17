@@ -1,9 +1,14 @@
 import Link from "next/link";
-import {notFound} from "next/navigation";
+import {notFound, redirect} from "next/navigation";
+import {cookies} from "next/headers";
+import {getServerSession} from "next-auth";
 import {getTranslations} from "next-intl/server";
 import type {OrderStatus} from "@prisma/client";
 
 import InstapayPayment from "@/components/storefront/checkout/InstapayPayment";
+import {authOptions} from "@/lib/auth";
+import {orderContact} from "@/lib/order-contact";
+import {privateKey} from "@/lib/request-limits";
 import {prisma} from "@/lib/prisma";
 import {supportWhatsAppUrl} from "@/lib/support";
 
@@ -85,6 +90,13 @@ export default async function OrderTrackingPage({
 }: OrderTrackingPageProps) {
   const {locale, orderId} = await params;
 
+  if (!/^[a-z0-9]{12,40}$/i.test(orderId)) notFound();
+  const cookie = (await cookies()).get("valentro-order-" + orderId)?.value;
+  const hasReceipt = Boolean(cookie && cookie === privateKey("order-access:" + orderId));
+  const session = hasReceipt ? null : await getServerSession(authOptions);
+  if (!hasReceipt && !session?.user?.id) {
+    redirect("/" + locale + "/login?callbackUrl=" + encodeURIComponent("/" + locale + "/orders/" + orderId));
+  }
   const order = await prisma.order.findUnique({
     where: {id: orderId},
     include: {
@@ -93,13 +105,20 @@ export default async function OrderTrackingPage({
       },
       user: {
         select: {
-          email: true
+          email: true,
+          name: true
         }
       }
     }
   });
 
   if (!order) {
+    notFound();
+  }
+
+  const contact = orderContact(order.addressSnapshot, order.user);
+  if (!hasReceipt && session?.user?.role !== "ADMIN" &&
+      session?.user?.id !== order.userId && session?.user?.email?.toLowerCase() !== contact.email.toLowerCase()) {
     notFound();
   }
 
@@ -253,6 +272,7 @@ export default async function OrderTrackingPage({
                 orderId={order.id}
                 total={order.total.toString()}
                 locale={locale}
+                expiresAt={order.reservationExpiresAt?.toISOString() ?? null}
                 claimed={Boolean(order.instapayClaimedAt)}
                 verified={Boolean(order.instapayVerifiedAt)}
               />
@@ -343,7 +363,7 @@ export default async function OrderTrackingPage({
                   </div>
                   <div>
                     <p className="font-semibold text-parchment">Contact</p>
-                    <p>{order.user.email}</p>
+                    <p>{contact.email}</p>
                     {address.phone ? <p>{address.phone}</p> : null}
                   </div>
                 </div>

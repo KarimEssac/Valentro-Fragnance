@@ -2,6 +2,7 @@ import {createHash, timingSafeEqual} from "crypto";
 import type {NextRequest} from "next/server";
 import {NextResponse} from "next/server";
 import {csrfCookieName, validateCsrfToken} from "@/lib/csrf";
+import {paymentReviewWindowMs} from "@/lib/order-reservations";
 import {prisma} from "@/lib/prisma";
 
 export async function POST(
@@ -26,7 +27,7 @@ export async function POST(
 
   const order = await prisma.order.findUnique({
     where: {id},
-    select: {paymentMethod: true, status: true, instapayClaimTokenHash: true, instapayClaimedAt: true}
+    select: {paymentMethod: true, status: true, instapayClaimTokenHash: true, instapayClaimedAt: true, reservationExpiresAt: true}
   });
   const suppliedHash = Buffer.from(createHash("sha256").update(token).digest("hex"), "hex");
   const storedHash = order?.instapayClaimTokenHash
@@ -40,10 +41,21 @@ export async function POST(
   }
 
   if (!order.instapayClaimedAt) {
-    await prisma.order.updateMany({
-      where: {id, paymentMethod: "INSTAPAY", status: {not: "CANCELLED"}, instapayClaimedAt: null},
-      data: {instapayClaimedAt: new Date()}
+    const now = new Date();
+    const claimed = await prisma.order.updateMany({
+      where: {
+        id, paymentMethod: "INSTAPAY", status: "PENDING", inventoryReserved: true,
+        instapayVerifiedAt: null, instapayClaimedAt: null,
+        OR: [{reservationExpiresAt: null}, {reservationExpiresAt: {gt: now}}]
+      },
+      data: {
+        instapayClaimedAt: now,
+        ...(order.reservationExpiresAt ? {reservationExpiresAt: new Date(now.getTime() + paymentReviewWindowMs)} : {})
+      }
     });
+    if (!claimed.count) {
+      return NextResponse.json({message: "This order no longer accepts InstaPay claims. Contact Valentro if you sent a transfer."}, {status: 409});
+    }
   }
   return NextResponse.json({message: "Your payment claim has been recorded for manual verification"});
 }

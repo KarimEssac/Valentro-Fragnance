@@ -1,3 +1,5 @@
+import {normalizeEmail} from "@/lib/email-address";
+import {orderContact} from "@/lib/order-contact";
 import {prisma} from "@/lib/prisma";
 
 export const orderEmailTemplateKinds = [
@@ -392,7 +394,7 @@ async function deliverEmail({
 }
 
 async function findOrderForEmail(orderId: string) {
-  return prisma.order.findUnique({
+  const order = await prisma.order.findUnique({
     where: {id: orderId},
     include: {
       user: {
@@ -413,6 +415,7 @@ async function findOrderForEmail(orderId: string) {
       }
     }
   });
+  return order && {...order, user: {...order.user, ...orderContact(order.addressSnapshot, order.user)}};
 }
 
 function logDelivery(kind: string, recipient: string, result: EmailDeliveryResult) {
@@ -421,7 +424,11 @@ function logDelivery(kind: string, recipient: string, result: EmailDeliveryResul
   }
 }
 
-export async function sendOrderPlacedEmails(orderId: string, claimToken?: string | null) {
+export async function sendOrderPlacedEmails(
+  orderId: string,
+  claimToken?: string | null,
+  recipients: {customer?: boolean; admin?: boolean} = {}
+) {
   const order = await findOrderForEmail(orderId);
 
   if (!order) {
@@ -430,22 +437,23 @@ export async function sendOrderPlacedEmails(orderId: string, claimToken?: string
   }
 
   const adminEmail = (
-    process.env.ORDER_NOTIFICATION_EMAIL ?? process.env.NEXT_PUBLIC_ADMIN_EMAIL ?? ""
+    process.env.ORDER_NOTIFICATION_EMAIL ?? process.env.ADMIN_EMAIL ?? process.env.NEXT_PUBLIC_ADMIN_EMAIL ?? ""
   ).trim().toLowerCase();
   const customerTemplate = renderOrderEmailTemplate("customer-order-placed", order, claimToken);
   const adminTemplate = renderOrderEmailTemplate("admin-order-placed", order);
 
-  if (adminEmail) {
+  if (recipients.admin !== false && adminEmail) {
     const result = await deliverEmail({
       to: adminEmail,
       template: adminTemplate,
       idempotencyKey: `order-placed-admin-${order.id}`
     });
     logDelivery("admin order placed", adminEmail, result);
-  } else {
+  } else if (recipients.admin !== false) {
     console.warn("Order email admin notification skipped because no admin email is configured");
   }
 
+  if (recipients.customer === false || !normalizeEmail(order.user.email)) return;
   const customerResult = await deliverEmail({
     to: order.user.email,
     template: customerTemplate,
@@ -462,6 +470,7 @@ export async function sendOrderShippedEmail(orderId: string) {
     return;
   }
 
+  if (!normalizeEmail(order.user.email)) return;
   const template = renderOrderEmailTemplate("customer-order-shipped", order);
   const result = await deliverEmail({
     to: order.user.email,

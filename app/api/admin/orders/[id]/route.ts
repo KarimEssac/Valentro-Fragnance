@@ -5,7 +5,8 @@ import {OrderStatus, PaymentMethod, Prisma} from "@prisma/client";
 
 import {isAdminRequest} from "@/lib/admin-auth";
 import {STOREFRONT_FRAGRANCES_TAG} from "@/lib/cache-tags";
-import {sendOrderShippedEmail} from "@/lib/order-email";
+import {sendOrderPlacedEmails, sendOrderShippedEmail} from "@/lib/order-email";
+import {OrderRuleError, releaseOrderStock, reserveOrderStock} from "@/lib/order-reservations";
 import {prisma} from "@/lib/prisma";
 
 type AdminOrderRouteProps = {params: Promise<{id: string}>};
@@ -22,9 +23,8 @@ export async function PATCH(request: NextRequest, {params}: AdminOrderRouteProps
   const action = typeof body?.action === "string" ? body.action : "status";
   const status = typeof body?.status === "string" ? body.status : "";
   const reason = typeof body?.reason === "string" ? body.reason.trim() : "";
-  const isDeletion = action === "delete";
-  const isCancellation = action === "status" && status === OrderStatus.CANCELLED;
-  const releasesReservation = isDeletion || isCancellation;
+  const deleting = action === "delete";
+  const cancelling = action === "status" && status === OrderStatus.CANCELLED;
 
   if (action === "status" && !validStatuses.has(status)) {
     return NextResponse.json({message: "Invalid order status"}, {status: 400});
@@ -38,104 +38,114 @@ export async function PATCH(request: NextRequest, {params}: AdminOrderRouteProps
 
   try {
     const result = await prisma.$transaction(async (tx) => {
-      const previous = await tx.order.findUnique({
-        where: {id},
-        include: {items: {select: {variantId: true, collectionId: true, reservedVariantIds: true, quantity: true}}}
-      });
+      const previous = await tx.order.findUnique({where: {id}, include: {items: true}});
       if (!previous) {
-        if (isDeletion) return {order: null, previousStatus: null};
-        throw new Error("Order not found");
+        if (deleting) return {order: null, changedStock: false, confirmedCashRequest: false, previousStatus: null};
+        throw new OrderRuleError("Order not found");
       }
 
       const wasCancelled = previous.status === OrderStatus.CANCELLED;
-      if (wasCancelled && !releasesReservation) {
-        throw new Error("Cancelled orders cannot be changed");
+      if (wasCancelled && !deleting && !cancelling) {
+        throw new OrderRuleError("Cancelled orders cannot be changed");
       }
 
-      if (releasesReservation && !wasCancelled) {
-        const wasShipped = previous.status === OrderStatus.SHIPPED || previous.status === OrderStatus.DELIVERED;
-        if (wasShipped && body?.stockReturned !== true) {
-          throw new Error("Confirm the items are back in stock before cancelling or deleting this order");
-        }
-        if (previous.items.some((item) => item.collectionId && item.reservedVariantIds.length === 0)) {
-          throw new Error("This older collection order is missing its inventory reservation details and needs manual reconciliation");
-        }
-
-        if (previous.couponId) {
-          await tx.coupon.updateMany({
-            where: {id: previous.couponId, usedCount: {gt: 0}},
-            data: {usedCount: {decrement: 1}}
-          });
-        }
-        for (const item of previous.items) {
-          const variantIds = item.reservedVariantIds.length
-            ? item.reservedVariantIds
-            : item.variantId ? [item.variantId] : [];
-          for (const variantId of variantIds) {
-            // A product may have been deleted from inventory since the order was placed.
-            await tx.fragranceVariant.updateMany({
-              where: {id: variantId},
-              data: {stock: {increment: item.quantity}}
-            });
+      let changedStock = false;
+      let confirmedCashRequest = false;
+      const clearedHold = {inventoryReserved: false, reservationExpiresAt: null, instapayClaimTokenHash: null};
+      if (deleting || cancelling) {
+        if (!wasCancelled && previous.inventoryReserved) {
+          const shipped = previous.status === OrderStatus.SHIPPED || previous.status === OrderStatus.DELIVERED;
+          if (shipped && body?.stockReturned !== true) {
+            throw new OrderRuleError("Confirm the items are back in stock before cancelling or deleting this order");
           }
+          await releaseOrderStock(tx, previous);
+          changedStock = true;
         }
-      }
-
-      if (isDeletion) {
-        await tx.order.delete({where: {id}});
-        return {order: null, previousStatus: previous.status};
-      }
-
-      if (action === "verifyInstapay") {
-        if (previous.paymentMethod !== PaymentMethod.INSTAPAY) throw new Error("This is not an InstaPay order");
+        if (deleting) {
+          await tx.order.delete({where: {id}});
+          return {order: null, changedStock, confirmedCashRequest: false, previousStatus: previous.status};
+        }
+        if (!wasCancelled) {
+          await tx.order.update({where: {id}, data: {...clearedHold, status: OrderStatus.CANCELLED}});
+        }
+      } else if (action === "verifyInstapay") {
+        if (previous.paymentMethod !== PaymentMethod.INSTAPAY) throw new OrderRuleError("This is not an InstaPay order");
         if (!previous.instapayVerifiedAt) {
-          await tx.order.update({where: {id}, data: {instapayVerifiedAt: new Date()}});
+          const now = new Date();
+          if (previous.reservationExpiresAt && previous.reservationExpiresAt <= now) {
+            throw new OrderRuleError("The stock hold expired. Reconcile the transfer before promising availability.");
+          }
+          await tx.order.update({where: {id}, data: {
+            instapayVerifiedAt: now,
+            reservationExpiresAt: null,
+            status: OrderStatus.CONFIRMED
+          }});
         }
       } else if (action === "convertToCash") {
         if (previous.paymentMethod !== PaymentMethod.INSTAPAY || previous.instapayVerifiedAt) {
-          throw new Error("Only unverified InstaPay orders can be converted");
+          throw new OrderRuleError("Only unverified InstaPay orders can be converted");
         }
         if (previous.status === OrderStatus.SHIPPED || previous.status === OrderStatus.DELIVERED) {
-          throw new Error("Shipped orders cannot be converted");
+          throw new OrderRuleError("Shipped orders cannot be converted");
         }
+        await releaseOrderStock(tx, previous);
+        changedStock = previous.inventoryReserved;
         await tx.order.update({where: {id}, data: {
+          ...clearedHold,
           paymentMethod: PaymentMethod.CASH_ON_DELIVERY,
-          instapayClaimTokenHash: null,
+          status: OrderStatus.PENDING,
           paymentMethodChangedAt: new Date(),
           paymentMethodChangeReason: reason
         }});
-      } else if (isCancellation) {
-        if (!wasCancelled) {
-          await tx.order.update({
-            where: {id},
-            data: {status: OrderStatus.CANCELLED, instapayClaimTokenHash: null}
-          });
-        }
       } else {
         if (previous.paymentMethod === PaymentMethod.INSTAPAY && !previous.instapayVerifiedAt && status !== OrderStatus.PENDING) {
-          throw new Error("Verify the InstaPay transfer before progressing this order");
+          throw new OrderRuleError("Verify the InstaPay transfer before progressing this order");
         }
-        await tx.order.update({where: {id}, data: {status: status as OrderStatus}});
+        if (!previous.inventoryReserved && status !== OrderStatus.PENDING) {
+          if (status !== OrderStatus.CONFIRMED) throw new OrderRuleError("Confirm this order before preparing or shipping it.");
+          await reserveOrderStock(tx, previous.items);
+          if (previous.couponId) {
+            const coupon = await tx.coupon.findUnique({where: {id: previous.couponId}, select: {maxUses: true}});
+            if (!coupon) throw new OrderRuleError("The order coupon is no longer available.");
+            const claimed = await tx.coupon.updateMany({
+              where: {id: previous.couponId, ...(coupon.maxUses === null ? {} : {usedCount: {lt: coupon.maxUses}})},
+              data: {usedCount: {increment: 1}}
+            });
+            if (!claimed.count) throw new OrderRuleError("The order coupon has reached its usage limit.");
+          }
+          changedStock = true;
+          confirmedCashRequest = true;
+        }
+        await tx.order.update({
+          where: {id},
+          data: {status: status as OrderStatus, ...(confirmedCashRequest ? {inventoryReserved: true} : {})}
+        });
       }
 
       const order = await tx.order.findUniqueOrThrow({
         where: {id},
-        select: {id: true, status: true, paymentMethod: true, instapayClaimedAt: true, instapayVerifiedAt: true, paymentMethodChangedAt: true, paymentMethodChangeReason: true}
+        select: {
+          id: true, status: true, paymentMethod: true, instapayClaimedAt: true, instapayVerifiedAt: true,
+          paymentMethodChangedAt: true, paymentMethodChangeReason: true
+        }
       });
-      return {order, previousStatus: previous.status};
+      return {order, changedStock, confirmedCashRequest, previousStatus: previous.status};
     }, {isolationLevel: Prisma.TransactionIsolationLevel.Serializable});
 
-    if (releasesReservation && result.previousStatus && result.previousStatus !== OrderStatus.CANCELLED) {
-      revalidateTag(STOREFRONT_FRAGRANCES_TAG, {expire: 0});
-    }
+    if (result.changedStock) revalidateTag(STOREFRONT_FRAGRANCES_TAG, {expire: 0});
 
     const {order} = result;
     if (!order) return NextResponse.json({message: "Order deleted"});
-
+    if (result.confirmedCashRequest) {
+      after(async () => {
+        try { await sendOrderPlacedEmails(order.id, null, {customer: true, admin: false}); }
+        catch { console.error("Confirmed order email failed", {orderId: order.id}); }
+      });
+    }
     if (order.status === OrderStatus.SHIPPED && result.previousStatus !== OrderStatus.SHIPPED) {
       after(async () => {
         try { await sendOrderShippedEmail(order.id); }
-        catch (error) { console.error("Shipping email failed:", error); }
+        catch { console.error("Shipping email failed", {orderId: order.id}); }
       });
     }
     return NextResponse.json({message: "Order updated", order});
@@ -143,6 +153,8 @@ export async function PATCH(request: NextRequest, {params}: AdminOrderRouteProps
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
       return NextResponse.json({message: "The order or inventory changed during this update. Please try again."}, {status: 409});
     }
-    return NextResponse.json({message: error instanceof Error ? error.message : "Unable to update order"}, {status: 409});
+    return NextResponse.json({
+      message: error instanceof OrderRuleError ? error.message : "Unable to update this order. Check its status and try again."
+    }, {status: 409});
   }
 }

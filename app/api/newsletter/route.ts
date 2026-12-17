@@ -1,16 +1,19 @@
 import {NextResponse} from "next/server";
 
+import {normalizeEmail} from "@/lib/email-address";
 import {prisma} from "@/lib/prisma";
-
-const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+import {requestIp, takeRequestSlot} from "@/lib/request-limits";
 
 export async function POST(request: Request) {
   try {
-    const body = (await request.json()) as {email?: unknown};
-    const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    const body = await request.json().catch(() => null) as {email?: unknown} | null;
+    const email = normalizeEmail(body?.email);
 
-    if (!email || email.length > 254 || !emailPattern.test(email)) {
+    if (!email) {
       return NextResponse.json({message: "Enter a valid email address"}, {status: 400});
+    }
+    if (!(await takeRequestSlot("newsletter", requestIp(request.headers), 12, 60))) {
+      return NextResponse.json({message: "Too many requests. Please try again later."}, {status: 429});
     }
 
     await prisma.newsletterSubscriber.upsert({

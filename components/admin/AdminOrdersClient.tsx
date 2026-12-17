@@ -37,6 +37,7 @@ export type AdminOrderRow = {
   shippingAmount: string;
   total: string;
   status: string;
+  reviewReasons?: string[];
   paymentMethod: string;
   instapayClaimedAt: string | null;
   instapayVerifiedAt: string | null;
@@ -277,6 +278,11 @@ export default function AdminOrdersClient({
         <div className="border-b border-outline/60 py-5">
           <p className="label-caps mb-3 text-gold">Payment</p>
           <p className="text-sm text-parchment">{order.paymentMethod === "INSTAPAY" ? "InstaPay" : "Cash on delivery"}</p>
+          {Boolean(order.reviewReasons?.length) && (
+            <ul aria-label="Order review" className="mt-2 space-y-1 text-xs text-gold">
+              {order.reviewReasons?.map((reason) => <li key={reason}>{reason}</li>)}
+            </ul>
+          )}
           {order.paymentMethod === "INSTAPAY" ? (
             <>
               <p className="mt-2 text-sm text-on-surface/75">

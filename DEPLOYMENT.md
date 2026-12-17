@@ -21,6 +21,16 @@ The VPS deployment scripts and production configuration live in `/opt/valentro`.
 
 Production email uses the verified Resend domain `valentro-fragrance.com` and sends from `Valentro <admins@valentro-fragrance.com>`. `ORDER_NOTIFICATION_EMAIL` points to the store's notification inbox in the private production configuration. Namecheap forwards incoming mail for the `admins` alias to that inbox without a paid mailbox. Development email settings remain separate from production.
 
+## Checkout and account security
+
+Keep the application container reachable from Caddy only. The app uses the last address in Caddy's forwarded client chain for per-network request limits. If another proxy is introduced, configure the trust boundary in Caddy and keep the application port private.
+
+Configure `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` together in the production application environment to enable Cloudflare Turnstile. Restrict the widget to `valentro-fragrance.com` and keep the secret in Hostinger. The app uses `NEXT_PUBLIC_SITE_URL` or `NEXTAUTH_URL` to verify the expected hostname. Customer sign-in uses the existing Resend configuration and `NEWSLETTER_FROM_EMAIL` unless `AUTH_FROM_EMAIL` is set.
+
+Cash-on-delivery stock is allocated when staff confirms the order. InstaPay holds expire after 20 minutes. A payment report extends the hold to allow up to 60 minutes for staff to verify it. If the hold expires before verification, reconcile any transfer before advising the customer to try again. The production Node.js process releases expired holds. Checkout receipts and order tracking remain available to the browser that placed the order and through verified email sign-in.
+
+The security migration preserves stock reservations on orders created before the rollout. Once the new app starts accepting unreserved requests, use a forward fix for order management. An older app revision interprets those requests as already reserved.
+
 ## Operations
 
 Open Hostinger's VPS Web Console to inspect the deployment:

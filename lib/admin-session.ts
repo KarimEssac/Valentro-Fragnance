@@ -3,6 +3,8 @@ import "server-only";
 import {cookies} from "next/headers";
 import {decode} from "next-auth/jwt";
 
+import {prisma} from "@/lib/prisma";
+
 type SessionIdentity = {
   id: string;
   role: string;
@@ -21,9 +23,11 @@ export async function getSessionIdentity(): Promise<SessionIdentity | null> {
 
   try {
     const payload = await decode({token, secret});
-    return typeof payload?.role === "string" && typeof payload.id === "string"
-      ? {id: payload.id, role: payload.role}
-      : null;
+    if (payload?.role !== "ADMIN" || typeof payload.id !== "string") return null;
+    return await prisma.user.findFirst({
+      where: {id: payload.id, role: "ADMIN", deletedAt: null},
+      select: {id: true, role: true}
+    });
   } catch {
     return null;
   }

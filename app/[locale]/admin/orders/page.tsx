@@ -1,5 +1,6 @@
 import AdminOrdersClient from "@/components/admin/AdminOrdersClient";
 import type {AdminOrderRow} from "@/components/admin/AdminOrdersClient";
+import {orderContact} from "@/lib/order-contact";
 import {prisma} from "@/lib/prisma";
 
 type AdminOrdersPageProps = {
@@ -49,17 +50,19 @@ export default async function AdminOrdersPage({params}: AdminOrdersPageProps) {
       )
       .join(", ");
 
+    const contact = orderContact(order.addressSnapshot, order.user);
     return {
       id: order.id,
       shortId: shortOrderId(order.id),
       createdAt: order.createdAt.toISOString(),
-      customerName: order.user.name ?? order.user.email,
-      customerEmail: order.user.email,
+      customerName: contact.name,
+      customerEmail: contact.email,
       total: order.total.toString(),
       subtotal: order.subtotal.toString(),
       discountAmount: order.discountAmount.toString(),
       shippingAmount: order.shippingAmount.toString(),
       status: order.status,
+      reviewReasons: order.reviewReasons,
       paymentMethod: order.paymentMethod,
       instapayClaimedAt: order.instapayClaimedAt?.toISOString() ?? null,
       instapayVerifiedAt: order.instapayVerifiedAt?.toISOString() ?? null,

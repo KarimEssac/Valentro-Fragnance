@@ -108,14 +108,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(discountResponse(pricing, null));
   }
 
-  const email = text(payload.email).toLowerCase();
-  const emailIsValid =
-    email.length <= 120 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-  const emailUser =
-    !session?.user?.id && emailIsValid
-      ? await prisma.user.findUnique({where: {email}, select: {id: true}})
-      : null;
-  const userId = session?.user?.id ?? emailUser?.id ?? null;
+  const userId = session?.user?.id ?? null;
   const rawCouponCode = text(payload.couponCode);
   const couponCode = normalizeCouponCode(rawCouponCode);
   const accountCoupons = userId

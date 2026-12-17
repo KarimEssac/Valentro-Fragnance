@@ -77,6 +77,7 @@ model User {
   name            String?
   phone           String?
   role            Role             @default(CUSTOMER)
+  deletedAt       DateTime?
   createdAt       DateTime         @default(now())
   orders          Order[]
   addresses       Address[]
@@ -86,6 +87,22 @@ model User {
 
   @@index([role])
   @@index([role, createdAt])
+}
+
+model CustomerSignInToken {
+  tokenHash String   @id
+  email     String
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+
+model RequestLimit {
+  key       String   @id
+  count     Int
+  expiresAt DateTime
+
+  @@index([expiresAt])
 }
 
 model Address {
@@ -340,6 +357,10 @@ model Order {
   instapayClaimedAt DateTime?
   instapayVerifiedAt DateTime?
   instapayClaimTokenHash String?
+  inventoryReserved Boolean @default(true)
+  reservationExpiresAt DateTime?
+  checkoutKey String? @unique
+  reviewReasons String[] @default([])
   paymentMethodChangedAt DateTime?
   paymentMethodChangeReason String?
   subtotal        Decimal       @db.Decimal(10, 2)
@@ -359,6 +380,7 @@ model Order {
   @@index([status])
   @@index([createdAt])
   @@index([status, createdAt])
+  @@index([reservationExpiresAt])
   @@index([couponId])
 }
 

@@ -4,10 +4,11 @@ import {useLocale} from "next-intl";
 import Image from "next/image";
 import Link from "next/link";
 import type {FormEvent} from "react";
-import {useEffect, useMemo, useState} from "react";
+import {useEffect, useMemo, useRef, useState} from "react";
 
 import {useCartItems} from "@/components/storefront/cart/useCartItems";
 import ValentroSelect from "@/components/ui/ValentroSelect";
+import CheckoutChallenge from "@/components/storefront/checkout/CheckoutChallenge";
 import InstapayPayment from "@/components/storefront/checkout/InstapayPayment";
 import {
   cartPricingRequestItems,
@@ -131,6 +132,12 @@ export default function CheckoutClient() {
   const [cartRefreshing, setCartRefreshing] = useState(true);
   const [form, setForm] = useState<CheckoutForm>(initialForm);
   const [csrfToken, setCsrfToken] = useState("");
+  const [turnstileSiteKey, setTurnstileSiteKey] = useState<string | null>(null);
+  const [challengeToken, setChallengeToken] = useState("");
+  const [challengeAttempt, setChallengeAttempt] = useState(0);
+  const [reservationExpiresAt, setReservationExpiresAt] = useState<string | null>(null);
+  const requestId = useRef<string | null>(null);
+  const submitting = useRef(false);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [status, setStatus] = useState("");
   const [missingFields, setMissingFields] = useState<MissingField[]>([]);
@@ -165,7 +172,7 @@ export default function CheckoutClient() {
         fetch("/api/orders/csrf", {headers: {Accept: "application/json"}}),
         fetch("/api/auth/session", {headers: {Accept: "application/json"}})
       ]);
-      const csrfData = (await csrfResponse.json()) as {token?: string};
+      const csrfData = (await csrfResponse.json()) as {token?: string; turnstileSiteKey?: string | null};
       const sessionData = (await sessionResponse.json()) as {
         user?: {email?: string; name?: string};
       };
@@ -174,6 +181,7 @@ export default function CheckoutClient() {
         setIsLoggedIn(true);
       }
       setCsrfToken(csrfData.token ?? "");
+      setTurnstileSiteKey(csrfData.turnstileSiteKey ?? null);
       setForm((current) => ({
         ...current,
         email: sessionData.user?.email ?? current.email,
@@ -414,7 +422,7 @@ export default function CheckoutClient() {
   async function submitOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (cartRefreshing || items.length === 0) return;
+    if (submitting.current || cartRefreshing || items.length === 0 || (turnstileSiteKey && !challengeToken)) return;
 
     const nextMissingFields = getMissingFields();
 
@@ -425,59 +433,71 @@ export default function CheckoutClient() {
       return;
     }
 
+    submitting.current = true;
+    requestId.current ??= window.crypto.randomUUID();
     setIsSubmitting(true);
     setStatus("");
     setMissingFields([]);
+    try {
+      const response = await fetch("/api/orders", {
+        method: "POST",
+        headers: {"Content-Type": "application/json", Accept: "application/json"},
+        body: JSON.stringify({
+          ...form,
+          csrfToken,
+          requestId: requestId.current,
+          challengeToken,
+          couponCode: appliedCouponCode,
+          paymentMethod,
+          billingAddress: "same",
+          items: cartPricingRequestItems(items)
+        })
+      });
+      const data = await response.json() as {
+        message?: string;
+        orderId?: string;
+        total?: string;
+        claimToken?: string | null;
+        reservationExpiresAt?: string | null;
+        cancelled?: boolean;
+      };
 
-    const response = await fetch("/api/orders", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json"
-      },
-      body: JSON.stringify({
-        ...form,
-        csrfToken,
-        couponCode: appliedCouponCode,
-        paymentMethod,
-        billingAddress: "same",
-        items: cartPricingRequestItems(items)
-      })
-    });
-    const data = (await response.json()) as {
-      message?: string;
-      orderId?: string;
-      total?: string;
-      claimToken?: string | null;
-    };
+      if (!response.ok || !data.orderId) throw new Error(data.message ?? "Unable to complete checkout.");
+      if (data.cancelled) {
+        requestId.current = null;
+        throw new Error("Your previous reservation expired. Submit a new order to continue.");
+      }
 
-    setIsSubmitting(false);
-
-    if (!response.ok) {
-      setStatus(data.message ?? "Unable to complete purchase.");
-      return;
+      window.localStorage.removeItem(cartStorageKey);
+      window.dispatchEvent(new Event(cartUpdatedEvent));
+      setOrderId(data.orderId);
+      setOrderTotal(data.total ?? "0");
+      setClaimToken(data.claimToken ?? "");
+      setReservationExpiresAt(data.reservationExpiresAt ?? null);
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Unable to complete checkout.");
+      if (turnstileSiteKey) {
+        setChallengeToken("");
+        setChallengeAttempt((attempt) => attempt + 1);
+      }
+    } finally {
+      submitting.current = false;
+      setIsSubmitting(false);
     }
-
-    window.localStorage.removeItem(cartStorageKey);
-    window.dispatchEvent(new Event(cartUpdatedEvent));
-    setOrderId(data.orderId ?? "");
-    setOrderTotal(data.total ?? "0");
-    setClaimToken(data.claimToken ?? "");
-    setStatus(paymentMethod === "INSTAPAY" ? "Order reserved. Complete the InstaPay transfer below." : "Order placed. We will contact you to confirm delivery.");
   }
 
   if (orderId) {
     return (
       <main className="min-h-screen bg-bg px-gutter pb-20 text-parchment lg:px-16">
         <section className="mx-auto max-w-2xl border border-outline bg-surface px-6 py-10 text-center">
-          <p className="label-caps text-gold">{paymentMethod === "INSTAPAY" ? "Order Reserved" : "Order Confirmed"}</p>
+          <p className="label-caps text-gold">{paymentMethod === "INSTAPAY" ? "Order Reserved" : "Order Request Received"}</p>
           <h1 className="mt-3 font-serif text-4xl leading-tight sm:text-5xl">
-            {paymentMethod === "INSTAPAY" ? "Complete your InstaPay transfer" : "Thank you for your purchase"}
+            {paymentMethod === "INSTAPAY" ? "Complete your InstaPay transfer" : "We will confirm your order"}
           </h1>
           <p className="mx-auto mt-4 max-w-md text-sm leading-6 text-on-surface/75">
-            Your order number is {orderId}. {paymentMethod === "INSTAPAY" ? "Your payment awaits manual verification." : "A Valentro advisor will contact you before dispatch."}
+            Your order number is {orderId}. {paymentMethod === "INSTAPAY" ? "Your payment awaits manual verification." : "A Valentro advisor will contact you to confirm availability and delivery."}
           </p>
-          {paymentMethod === "INSTAPAY" ? <div className="mt-7 text-left"><InstapayPayment orderId={orderId} total={orderTotal} locale={locale} initialClaimToken={claimToken} claimed={false} verified={false} /></div> : null}
+          {paymentMethod === "INSTAPAY" ? <div className="mt-7 text-left"><InstapayPayment orderId={orderId} total={orderTotal} locale={locale} initialClaimToken={claimToken} expiresAt={reservationExpiresAt} claimed={false} verified={false} /></div> : null}
           <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
             <Link
               href={`/${locale}/orders/${orderId}`}
@@ -737,6 +757,8 @@ export default function CheckoutClient() {
             </div>
           </section>
 
+          {turnstileSiteKey && <CheckoutChallenge siteKey={turnstileSiteKey} locale={locale}
+            attempt={challengeAttempt} onToken={setChallengeToken} />}
           {status ? (
             <p className="border border-outline bg-surface px-4 py-3 text-sm text-on-surface">
               {status}
@@ -745,7 +767,7 @@ export default function CheckoutClient() {
 
           <button
             type="submit"
-            disabled={isSubmitting || !csrfToken || discountLoading}
+            disabled={isSubmitting || !csrfToken || discountLoading || Boolean(turnstileSiteKey && !challengeToken)}
             className="label-caps flex min-h-12 w-full items-center justify-center border border-parchment bg-parchment px-8 text-surface-hi transition-colors hover:border-gold hover:bg-gold disabled:cursor-not-allowed disabled:opacity-60 lg:hidden"
           >
             {isSubmitting ? "Placing Order..." : paymentMethod === "INSTAPAY" ? "Continue to InstaPay" : "Complete Purchase"}
@@ -954,7 +976,7 @@ export default function CheckoutClient() {
           <button
             type="submit"
             form="checkout-form"
-            disabled={isSubmitting || !csrfToken || discountLoading}
+            disabled={isSubmitting || !csrfToken || discountLoading || Boolean(turnstileSiteKey && !challengeToken)}
             className="label-caps mt-6 hidden min-h-12 w-full items-center justify-center border border-parchment bg-parchment px-8 text-surface-hi transition-colors hover:border-gold hover:bg-gold disabled:cursor-not-allowed disabled:opacity-60 lg:flex"
           >
             {isSubmitting ? "Placing Order..." : paymentMethod === "INSTAPAY" ? "Continue to InstaPay" : "Complete Purchase"}

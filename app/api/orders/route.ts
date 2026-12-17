@@ -4,8 +4,7 @@ import {revalidateTag} from "next/cache";
 import {Prisma, PaymentMethod} from "@prisma/client";
 import {getServerSession} from "next-auth";
 import type {Session} from "next-auth";
-import {createHash, randomBytes} from "crypto";
-import {hash} from "bcryptjs";
+import {createHash} from "crypto";
 
 import {authOptions} from "@/lib/auth";
 import {STOREFRONT_FRAGRANCES_TAG} from "@/lib/cache-tags";
@@ -19,6 +18,10 @@ import {
   rankAutomaticCouponDiscounts
 } from "@/lib/coupon-discounts";
 import {validateCsrfToken, csrfCookieName} from "@/lib/csrf";
+import {normalizeEmail} from "@/lib/email-address";
+import {guestOrderOwnerId, OrderRuleError, reserveOrderStock, transferWindowMs} from "@/lib/order-reservations";
+import {privateKey, requestIp, takeRequestSlot} from "@/lib/request-limits";
+import {verifyCheckoutChallenge} from "@/lib/turnstile";
 import {sendOrderPlacedEmails} from "@/lib/order-email";
 import {prisma} from "@/lib/prisma";
 import {governorateShippingRates} from "@/lib/shipping-rates";
@@ -31,6 +34,8 @@ type OrderItemInput = {
 
 type CheckoutPayload = {
   csrfToken?: unknown;
+  requestId?: unknown;
+  challengeToken?: unknown;
   email?: unknown;
   firstName?: unknown;
   lastName?: unknown;
@@ -90,10 +95,8 @@ function validateText(
 }
 
 function validateCheckoutPayload(payload: CheckoutPayload) {
-  const email = validateText(payload.email, "Email", {
-    max: 120,
-    pattern: /^[^\s@<>"'`;]+@[^\s@<>"'`;]+\.[^\s@<>"'`;]+$/
-  }).toLowerCase();
+  const email = normalizeEmail(payload.email);
+  if (!email) throw new Error("Enter a valid email address");
   const firstName = validateText(payload.firstName, "First name", {
     max: 40,
     min: 2,
@@ -168,6 +171,7 @@ function validateCheckoutPayload(payload: CheckoutPayload) {
   }
 
   const items = payload.items.map((item) => {
+    if (typeof item !== "object" || item === null) throw new Error("Cart item is invalid");
     const orderItem = item as OrderItemInput;
     const quantity = Number(orderItem.quantity);
 
@@ -214,13 +218,32 @@ function validateCheckoutPayload(payload: CheckoutPayload) {
   };
 }
 
-export async function POST(request: NextRequest) {
-  const session = (await getServerSession(authOptions)) as Session | null;
+const orderSelect = {id: true, total: true, reservationExpiresAt: true, status: true} as const;
 
+function orderResponse(
+  order: {id: string; total: Prisma.Decimal; reservationExpiresAt: Date | null; status: string},
+  claimToken: string | null
+) {
+  const response = NextResponse.json({
+    message: "Order received",
+    orderId: order.id,
+    total: order.total.toString(),
+    cancelled: order.status === "CANCELLED",
+    reservationExpiresAt: order.reservationExpiresAt?.toISOString() ?? null,
+    claimToken: order.status === "CANCELLED" ? null : claimToken
+  });
+  response.cookies.set("valentro-order-" + order.id, privateKey("order-access:" + order.id), {
+    httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", maxAge: 7 * 24 * 60 * 60, path: "/"
+  });
+  return response;
+}
+
+export async function POST(request: NextRequest) {
   let payload: CheckoutPayload;
 
   try {
     payload = (await request.json()) as CheckoutPayload;
+    if (!payload || typeof payload !== "object") throw new Error("Invalid checkout request");
   } catch {
     return NextResponse.json({message: "Invalid checkout request"}, {status: 400});
   }
@@ -245,36 +268,59 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  try {
-    const claimToken = checkout.paymentMethod === PaymentMethod.INSTAPAY
-      ? randomBytes(32).toString("hex")
-      : null;
-    const guestPasswordHash = session?.user?.id
-      ? ""
-      : await hash(randomBytes(32).toString("hex"), 12);
+  const requestId = payload.requestId;
+  if (typeof requestId !== "string" || !/^[a-f0-9-]{36}$/.test(requestId)) {
+    return NextResponse.json({message: "Refresh checkout before submitting your order."}, {status: 400});
+  }
 
-    const order = await prisma.$transaction(async (tx) => {
-      const sessionUser = session?.user?.id
+  const session = (await getServerSession(authOptions)) as Session | null;
+  const sessionUserId = session?.user?.id;
+  const checkoutKey = privateKey(JSON.stringify(["checkout", requestId, sessionUserId, checkout]));
+  const isInstapay = checkout.paymentMethod === PaymentMethod.INSTAPAY;
+  const claimToken = isInstapay ? privateKey("instapay-claim:" + checkoutKey) : null;
+
+  try {
+    const previous = await prisma.order.findUnique({where: {checkoutKey}, select: orderSelect});
+    if (previous) return orderResponse(previous, claimToken);
+
+    const ip = requestIp(request.headers);
+    const phoneDigits = checkout.phone.replace(/\D/g, "");
+    const phoneKey = phoneDigits.replace(/^(?:0020|20)(?=1\d{9}$)/, "0");
+    if (!(await takeRequestSlot("checkout-ip", ip, 30, 10))) {
+      return NextResponse.json({message: "Too many checkout requests. Please try again shortly."}, {status: 429});
+    }
+    if (!(await verifyCheckoutChallenge(payload.challengeToken))) {
+      return NextResponse.json({message: "Could not verify checkout. Please try the security check again."}, {status: 403});
+    }
+    if (!(await takeRequestSlot("checkout-email", checkout.email, 4, 60)) ||
+        !(await takeRequestSlot("checkout-phone", phoneKey, 4, 60)) ||
+        !(await takeRequestSlot("checkout-session", asString(payload.csrfToken), 6, 60)) ||
+        (sessionUserId && !(await takeRequestSlot("checkout-account", sessionUserId, 6, 60))) ||
+        (isInstapay && !(await takeRequestSlot("instapay-phone", phoneKey, 2, 60)))) {
+      return NextResponse.json({message: "Too many recent orders. Please try again later or contact Valentro."}, {status: 429});
+    }
+
+    const reviewReasons: string[] = [];
+    const addressKey = [checkout.governorate, checkout.city, checkout.address, checkout.apartment]
+      .join(" ").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+    if (!(await takeRequestSlot("checkout-address", addressKey, 2, 60))) {
+      reviewReasons.push("Several recent requests use this delivery address.");
+    }
+    if (checkout.items.reduce((sum, item) => sum + item.quantity, 0) > 8) {
+      reviewReasons.push("Confirm the quantities with the customer before reserving stock.");
+    }
+    if (isInstapay && reviewReasons.length) {
+      return NextResponse.json({message: "Choose cash on delivery or contact Valentro to confirm this order."}, {status: 409});
+    }
+
+    const createOrder = () => prisma.$transaction(async (tx) => {
+      const sessionUser = sessionUserId
         ? await tx.user.findUnique({
-            where: {id: session.user.id},
+            where: {id: sessionUserId, deletedAt: null},
             select: {id: true}
           })
         : null;
-      const customerId = sessionUser?.id ??
-        (
-          await tx.user.upsert({
-            where: {email: checkout.email},
-            update: {
-              name: `${checkout.firstName} ${checkout.lastName}`.trim()
-            },
-            create: {
-              email: checkout.email,
-              name: `${checkout.firstName} ${checkout.lastName}`.trim(),
-              passwordHash: guestPasswordHash
-            },
-            select: {id: true}
-          })
-        ).id;
+      const customerId = sessionUser?.id ?? null;
 
       const pricingTime = new Date();
       const pricing = await calculateCartPricing(
@@ -306,10 +352,10 @@ export async function POST(request: NextRequest) {
         explicitCouponId = couponDiscount.coupon.id;
       }
 
-      const automaticCoupons = await tx.coupon.findMany({
+      const automaticCoupons = customerId ? await tx.coupon.findMany({
         where: automaticCouponWhere(customerId, pricingTime),
         select: automaticCouponSelect
-      });
+      }) : [];
       let accountDiscounts = rankAutomaticCouponDiscounts(
         automaticCoupons,
         subtotal
@@ -320,11 +366,11 @@ export async function POST(request: NextRequest) {
         accountDiscounts
       });
 
-      while (selectedDiscount && selectedDiscount.source !== "PRODUCT") {
+      while (isInstapay && selectedDiscount && selectedDiscount.source !== "PRODUCT") {
         const eligibilityWhere =
           selectedDiscount.source === "COUPON"
             ? couponCodeWhere(checkout.couponCode, customerId, pricingTime)
-            : automaticCouponWhere(customerId, pricingTime);
+            : automaticCouponWhere(customerId ?? guestOrderOwnerId, pricingTime);
         const reservation = await tx.coupon.updateMany({
           where: {
             id: selectedDiscount.coupon.id,
@@ -363,23 +409,6 @@ export async function POST(request: NextRequest) {
           throw new Error(`${line.fragranceNameEn} is low on stock`);
         }
 
-        for (const inventoryVariantId of line.inventoryVariantIds) {
-          const stockUpdate = await tx.fragranceVariant.updateMany({
-            where: {
-              id: inventoryVariantId,
-              stock: {gte: quantity},
-              fragrance: {isPublished: true}
-            },
-            data: {
-              stock: {decrement: quantity}
-            }
-          });
-
-          if (stockUpdate.count !== 1) {
-            throw new Error(`${line.fragranceNameEn} is low on stock`);
-          }
-        }
-
         orderItems.push({
           variantId: line.kind === "fragrance" ? line.variantId : null,
           collectionId: line.collectionId,
@@ -393,6 +422,8 @@ export async function POST(request: NextRequest) {
         });
       }
 
+      if (isInstapay) await reserveOrderStock(tx, orderItems, true);
+
       const discountAmount = selectedDiscount?.discountAmount ?? 0;
       const total = Math.max(0, subtotal - discountAmount) + checkout.shippingAmount;
       const appliedCouponId =
@@ -402,7 +433,11 @@ export async function POST(request: NextRequest) {
 
       return tx.order.create({
         data: {
-          userId: customerId,
+          userId: customerId ?? guestOrderOwnerId,
+          checkoutKey,
+          reviewReasons,
+          inventoryReserved: isInstapay,
+          reservationExpiresAt: isInstapay ? new Date(Date.now() + transferWindowMs) : null,
           paymentMethod: checkout.paymentMethod,
           instapayClaimTokenHash: claimToken
             ? createHash("sha256").update(claimToken).digest("hex")
@@ -429,33 +464,41 @@ export async function POST(request: NextRequest) {
             create: orderItems
           }
         },
-        select: {
-          id: true,
-          total: true
-        }
+        select: orderSelect
       });
-    });
+    }, {isolationLevel: Prisma.TransactionIsolationLevel.Serializable});
 
-    revalidateTag(STOREFRONT_FRAGRANCES_TAG, {expire: 0});
-
+    let order;
     try {
-      await sendOrderPlacedEmails(order.id, claimToken);
+      order = await createOrder();
     } catch (error) {
-      console.error(
-        "Order was placed, but order emails could not be prepared:",
-        error instanceof Error ? error.message : "Unknown email error"
-      );
+      if (!(error instanceof Prisma.PrismaClientKnownRequestError) || !["P2034", "P2002"].includes(error.code)) throw error;
+      const existing = await prisma.order.findUnique({where: {checkoutKey}, select: orderSelect});
+      if (existing) return orderResponse(existing, claimToken);
+      order = await createOrder();
     }
 
-    return NextResponse.json({
-      message: "Order placed",
-      orderId: order.id,
-      total: order.total.toString(),
-      claimToken
-    });
+    if (isInstapay) revalidateTag(STOREFRONT_FRAGRANCES_TAG, {expire: 0});
+    console.info("Checkout received", {orderId: order.id, paymentMethod: checkout.paymentMethod});
+
+    try {
+      await sendOrderPlacedEmails(order.id, claimToken, {customer: isInstapay});
+    } catch (error) {
+      console.error("Order was received, but email preparation failed", {
+        orderId: order.id, type: error instanceof Error ? error.name : "unknown"
+      });
+    }
+
+    return orderResponse(order, claimToken);
   } catch (error) {
+    const expectedError = error instanceof OrderRuleError ||
+      (error instanceof Error && (error.message.endsWith(" is low on stock") ||
+        ["This coupon is invalid or unavailable for this order", "Some cart items are no longer available"].includes(error.message)));
+    if (!expectedError && !(error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034")) {
+      console.error("Checkout could not be completed", {type: error instanceof Error ? error.name : "unknown"});
+    }
     return NextResponse.json(
-      {message: error instanceof Error ? error.message : "Unable to place order"},
+      {message: expectedError && error instanceof Error ? error.message : "Unable to place order. Please try again."},
       {status: 409}
     );
   }

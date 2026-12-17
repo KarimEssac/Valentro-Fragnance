@@ -2,6 +2,7 @@ import Link from "next/link";
 import {getTranslations} from "next-intl/server";
 import type {Prisma} from "@prisma/client";
 
+import {orderContact} from "@/lib/order-contact";
 import {prisma} from "@/lib/prisma";
 
 type AdminPageProps = {
@@ -186,6 +187,7 @@ export default async function AdminPage({params}: AdminPageProps) {
         id: true,
         status: true,
         total: true,
+        addressSnapshot: true,
         createdAt: true,
         user: {
           select: {
@@ -391,7 +393,7 @@ export default async function AdminPage({params}: AdminPageProps) {
                 >
                   <div>
                     <p className="font-semibold text-parchment">
-                      {order.user.name ?? order.user.email}
+                      {orderContact(order.addressSnapshot, order.user).name}
                     </p>
                     <p className="text-on-surface/65">
                       {dateFormat.format(order.createdAt)}
