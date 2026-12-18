@@ -5,7 +5,7 @@ import {OrderStatus, PaymentMethod, Prisma} from "@prisma/client";
 
 import {isAdminRequest} from "@/lib/admin-auth";
 import {STOREFRONT_FRAGRANCES_TAG} from "@/lib/cache-tags";
-import {sendOrderPlacedEmails, sendOrderShippedEmail} from "@/lib/order-email";
+import {sendOrderShippedEmail} from "@/lib/order-email";
 import {OrderRuleError, releaseOrderStock, reserveOrderStock} from "@/lib/order-reservations";
 import {prisma} from "@/lib/prisma";
 
@@ -40,7 +40,7 @@ export async function PATCH(request: NextRequest, {params}: AdminOrderRouteProps
     const result = await prisma.$transaction(async (tx) => {
       const previous = await tx.order.findUnique({where: {id}, include: {items: true}});
       if (!previous) {
-        if (deleting) return {order: null, changedStock: false, confirmedCashRequest: false, previousStatus: null};
+        if (deleting) return {order: null, changedStock: false, previousStatus: null};
         throw new OrderRuleError("Order not found");
       }
 
@@ -50,7 +50,6 @@ export async function PATCH(request: NextRequest, {params}: AdminOrderRouteProps
       }
 
       let changedStock = false;
-      let confirmedCashRequest = false;
       const clearedHold = {inventoryReserved: false, reservationExpiresAt: null, instapayClaimTokenHash: null};
       if (deleting || cancelling) {
         if (!wasCancelled && previous.inventoryReserved) {
@@ -63,7 +62,7 @@ export async function PATCH(request: NextRequest, {params}: AdminOrderRouteProps
         }
         if (deleting) {
           await tx.order.delete({where: {id}});
-          return {order: null, changedStock, confirmedCashRequest: false, previousStatus: previous.status};
+          return {order: null, changedStock, previousStatus: previous.status};
         }
         if (!wasCancelled) {
           await tx.order.update({where: {id}, data: {...clearedHold, status: OrderStatus.CANCELLED}});
@@ -117,9 +116,6 @@ export async function PATCH(request: NextRequest, {params}: AdminOrderRouteProps
           }
           changedStock = true;
         }
-        confirmedCashRequest = previous.status === OrderStatus.PENDING &&
-          previous.paymentMethod === PaymentMethod.CASH_ON_DELIVERY &&
-          status === OrderStatus.CONFIRMED && (changedStock || previous.checkoutKey !== null);
         await tx.order.update({
           where: {id},
           data: {status: status as OrderStatus, ...(changedStock ? {inventoryReserved: true} : {})}
@@ -134,19 +130,13 @@ export async function PATCH(request: NextRequest, {params}: AdminOrderRouteProps
           paymentMethodChangedAt: true, paymentMethodChangeReason: true
         }
       });
-      return {order, changedStock, confirmedCashRequest, previousStatus: previous.status};
+      return {order, changedStock, previousStatus: previous.status};
     }, {isolationLevel: Prisma.TransactionIsolationLevel.Serializable});
 
     if (result.changedStock) revalidateTag(STOREFRONT_FRAGRANCES_TAG, {expire: 0});
 
     const {order} = result;
     if (!order) return NextResponse.json({message: "Order deleted"});
-    if (result.confirmedCashRequest) {
-      after(async () => {
-        try { await sendOrderPlacedEmails(order.id, null, {customer: true, admin: false}); }
-        catch { console.error("Confirmed order email failed", {orderId: order.id}); }
-      });
-    }
     if (order.status === OrderStatus.SHIPPED && result.previousStatus !== OrderStatus.SHIPPED) {
       after(async () => {
         try { await sendOrderShippedEmail(order.id); }

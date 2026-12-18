@@ -258,7 +258,7 @@ export function renderOrderEmailTemplate(
     };
   }
 
-  if (order.paymentMethod === "INSTAPAY") {
+  if (kind === "customer-order-placed" && order.paymentMethod === "INSTAPAY") {
     const claimUrl = claimToken ? `${url}#claim=${encodeURIComponent(claimToken)}` : url;
     const previewText = `Your InstaPay order ${number} is reserved and awaiting payment.`;
     const message = `Thank you, ${customerName}. Your order is reserved. Transfer ${price(order.total)} by scanning the InstaPay QR code on your order page. Select Living Expenses as the purpose and enter your full order ID in the transfer note: ${order.id}. Then select “I sent payment” on the order page. We will verify your transfer manually.`;
@@ -268,10 +268,10 @@ export function renderOrderEmailTemplate(
       label: "InstaPay instructions · Customer",
       audience: "Customer who placed the order",
       trigger: "When an InstaPay order is reserved",
-      subject: `Complete your InstaPay transfer · ${number}`,
+      subject: `We received your Valentro order · ${number}`,
       previewText,
       text: `${previewText}\n\n${message}\n\nOpen your private order link: ${claimUrl}`,
-      html: emailShell({previewText, heading: "Complete your InstaPay transfer", message, content, cta: {label: "Scan QR and confirm transfer", href: claimUrl}})
+      html: emailShell({previewText, heading: "We received your order", message, content, cta: {label: "View InstaPay payment details", href: claimUrl}})
     };
   }
 
@@ -299,20 +299,20 @@ export function renderOrderEmailTemplate(
   }
 
   const previewText = `We’ve received your order ${number}.`;
-  const message = `Thank you, ${customerName}. We’ve received your order and will begin preparing your selection shortly.`;
+  const message = `Thank you, ${customerName}. We’ve received your cash-on-delivery order. Our team will contact you about delivery.`;
   const content = `${statusPill("Order received")}${meta}${items}${summary}`;
 
   return {
     kind,
-    label: "Order confirmation · Customer",
+    label: "Order receipt · Customer",
     audience: "Customer who placed the order",
     trigger: "When a customer places an order",
-    subject: `Your Valentro order is confirmed · ${number}`,
+    subject: `We received your Valentro order · ${number}`,
     previewText,
     text: `${previewText}\n\n${message}\n\nTrack your order: ${url}`,
     html: emailShell({
       previewText,
-      heading: "Thank you for your order",
+      heading: "We received your order",
       message,
       content,
       cta: {label: "View your order", href: url}
@@ -438,11 +438,7 @@ function logDelivery(kind: string, recipient: string, result: EmailDeliveryResul
   }
 }
 
-export async function sendOrderPlacedEmails(
-  orderId: string,
-  claimToken?: string | null,
-  recipients: {customer?: boolean; admin?: boolean} = {}
-) {
+export async function sendOrderPlacedEmails(orderId: string, claimToken?: string | null) {
   const order = await findOrderForEmail(orderId);
 
   if (!order) {
@@ -456,18 +452,18 @@ export async function sendOrderPlacedEmails(
   const customerTemplate = renderOrderEmailTemplate("customer-order-placed", order, claimToken);
   const adminTemplate = renderOrderEmailTemplate("admin-order-placed", order);
 
-  if (recipients.admin !== false && adminEmail) {
+  if (adminEmail) {
     const result = await deliverEmail({
       to: adminEmail,
       template: adminTemplate,
       idempotencyKey: `order-placed-admin-${order.id}`
     });
     logDelivery("admin order placed", adminEmail, result);
-  } else if (recipients.admin !== false) {
+  } else {
     console.warn("Order email admin notification skipped because no admin email is configured");
   }
 
-  if (recipients.customer === false || !normalizeEmail(order.user.email)) return;
+  if (!normalizeEmail(order.user.email)) return;
   const customerResult = await deliverEmail({
     to: order.user.email,
     template: customerTemplate,

@@ -20,5 +20,3 @@ export function validateNewsletterEmail(value: unknown) {
   const mailbox = gmail ? local.split("+")[0].replaceAll(".", "") + "@gmail.com" : email;
   return {email, mailbox} as const;
 }
-
-export const newsletterConfirmationDurationMs = 24 * 60 * 60_000;

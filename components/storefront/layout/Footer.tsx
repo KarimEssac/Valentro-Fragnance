@@ -12,7 +12,7 @@ export default function Footer() {
   const t = useTranslations("footer");
   const newsletter = useTranslations("footer.newsletter");
   const [email, setEmail] = useState("");
-  const [requested, setRequested] = useState(false);
+  const [subscribed, setSubscribed] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<"provider" | "invalidEmail" | "rateLimited" | "error" | null>(null);
 
@@ -29,7 +29,7 @@ export default function Footer() {
       const response = await fetch("/api/newsletter", {
         method: "POST",
         headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({email, locale})
+        body: JSON.stringify({email})
       });
 
       if (!response.ok) {
@@ -40,7 +40,7 @@ export default function Footer() {
           code === "rate_limited" ? "rateLimited" : "error");
         return;
       }
-      setRequested(true);
+      setSubscribed(true);
       setEmail("");
     } catch {
       setError("error");
@@ -113,10 +113,10 @@ export default function Footer() {
         </div>
 
         {/* The Invitation (Newsletter) */}
-        <div className={`flex flex-col items-center gap-4 md:col-span-5 md:items-start ${isRtl ? "md:pr-8" : "md:pl-8"}`}>
+        <div id="newsletter" className={`flex flex-col items-center gap-4 md:col-span-5 md:items-start ${isRtl ? "md:pr-8" : "md:pl-8"}`}>
           <h3 className="font-headline-md text-headline-md text-primary dark:text-on-primary">{t("newsletter.title")}</h3>
           <p className="font-body-md text-body-md text-muted-brass max-w-sm">{t("newsletter.description")}</p>
-          {requested ? (
+          {subscribed ? (
             <p className="text-warm-gold font-body-md py-2" role="status">{newsletter("success")}</p>
           ) : (
             <form className="flex flex-col sm:flex-row gap-4 w-full max-w-sm sm:max-w-none" onSubmit={handleSubscribe}>

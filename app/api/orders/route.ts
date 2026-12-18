@@ -482,7 +482,7 @@ export async function POST(request: NextRequest) {
     console.info("Checkout received", {orderId: order.id, paymentMethod: checkout.paymentMethod});
 
     try {
-      await sendOrderPlacedEmails(order.id, claimToken, {customer: isInstapay});
+      await sendOrderPlacedEmails(order.id, claimToken);
     } catch (error) {
       console.error("Order was received, but email preparation failed", {
         orderId: order.id, type: error instanceof Error ? error.name : "unknown"
