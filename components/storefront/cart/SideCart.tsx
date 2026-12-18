@@ -145,13 +145,19 @@ export default function SideCart({open, onClose}: SideCartProps) {
       event.metaKey ||
       event.ctrlKey ||
       event.shiftKey ||
-      event.altKey ||
-      !imageUrl
+      event.altKey
     ) {
       return;
     }
 
     const anchor = event.currentTarget;
+    if (anchor.pathname.replace(/\/$/, "") === window.location.pathname.replace(/\/$/, "")) {
+      event.preventDefault();
+      requestClose();
+      return;
+    }
+    if (!imageUrl) return;
+
     let source = anchor.querySelector<HTMLElement>("[data-product-transition-source]");
     if (!source && anchor.hasAttribute("data-product-transition-source")) {
       source = anchor;
