@@ -93,12 +93,12 @@ export async function sendRestockNotifications(
       !isBlockedTestAddress(request.email) &&
       (!usesResendTestSender || request.email.toLowerCase().endsWith("@resend.dev"))
   );
-  const skipped = requests.length - sendable.length;
-  const successfulIds: string[] = [];
+  let skipped = requests.length - sendable.length;
+  let sent = 0;
   let failed = 0;
 
-  for (let index = 0; index < sendable.length; index += 20) {
-    const batch = sendable.slice(index, index + 20);
+  for (let index = 0; index < sendable.length; index += 4) {
+    const batch = sendable.slice(index, index + 4);
     const outcomes = await Promise.all(
       batch.map(async (request) => {
         const content = renderRestockEmailTemplate({
@@ -113,58 +113,66 @@ export async function sendRestockNotifications(
         });
 
         try {
-          const response = await fetch("https://api.resend.com/emails", {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${apiKey}`,
-              "Content-Type": "application/json",
-              "Idempotency-Key": `restock-${request.id}-${request.requestedAt.getTime()}`
-            },
-            body: JSON.stringify({
-              from,
-              to: [request.email],
-              subject: content.subject,
-              html: content.html,
-              text: content.text
-            }),
-            signal: AbortSignal.timeout(10_000)
-          });
+          return await prisma.$transaction(async (tx) => {
+            // Serialize sending with deletion so a removed waiter cannot be emailed from an older batch.
+            const active = await tx.$queryRaw<{id: string}[]>`
+              SELECT "id" FROM "RestockRequest"
+              WHERE "id" = ${request.id}
+                AND "requestedAt" = ${request.requestedAt}
+                AND "notifiedAt" IS NULL
+              FOR UPDATE
+            `;
+            if (active.length === 0) return "skipped";
 
-          if (!response.ok) {
-            const providerError = (await response.json().catch(() => null)) as
-              | {message?: string}
-              | null;
-            console.error(
-              "Restock notification provider rejected an email:",
-              providerError?.message ?? response.status
-            );
-            return false;
-          }
+            const response = await fetch("https://api.resend.com/emails", {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${apiKey}`,
+                "Content-Type": "application/json",
+                "Idempotency-Key": `restock-${request.id}-${request.requestedAt.getTime()}`
+              },
+              body: JSON.stringify({
+                from,
+                to: [request.email],
+                subject: content.subject,
+                html: content.html,
+                text: content.text
+              }),
+              signal: AbortSignal.timeout(10_000)
+            });
 
-          successfulIds.push(request.id);
-          return true;
+            if (!response.ok) {
+              const providerError = (await response.json().catch(() => null)) as
+                | {message?: string}
+                | null;
+              console.error(
+                "Restock notification provider rejected an email:",
+                providerError?.message ?? response.status
+              );
+              return "failed";
+            }
+
+            await tx.restockRequest.delete({where: {id: request.id}});
+            return "sent";
+          }, {maxWait: 5_000, timeout: 15_000});
         } catch (error) {
           console.error(
             "Restock notification delivery failed:",
             error instanceof Error ? error.message : "Unknown error"
           );
-          return false;
+          return "failed";
         }
       })
     );
 
-    failed += outcomes.filter((sent) => !sent).length;
-  }
-
-  if (successfulIds.length > 0) {
-    await prisma.restockRequest.deleteMany({
-      where: {id: {in: successfulIds}}
-    });
+    sent += outcomes.filter((outcome) => outcome === "sent").length;
+    failed += outcomes.filter((outcome) => outcome === "failed").length;
+    skipped += outcomes.filter((outcome) => outcome === "skipped").length;
   }
 
   return {
     pending: requests.length,
-    sent: successfulIds.length,
+    sent,
     failed,
     skipped,
     configured: true

@@ -2,7 +2,8 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import {useEffect, useMemo, useRef, useState} from "react";
+import {useRouter} from "next/navigation";
+import {useEffect, useMemo, useRef, useState, useTransition} from "react";
 
 type CommunityAccount = {
   id: string;
@@ -44,6 +45,8 @@ type CommunityReview = {
   };
 };
 
+type RestockRequester = {id: string; email: string; requestedAt: string};
+
 type RestockDemand = {
   fragranceId: string;
   slug: string;
@@ -61,7 +64,7 @@ type RestockDemand = {
     activeRequestCount: number;
     totalDemand: number;
     latestRequestAt: string;
-    requesters: {email: string; requestedAt: string; locale: string}[];
+    requesters: RestockRequester[];
   }[];
 };
 
@@ -82,6 +85,20 @@ function formatDate(locale: string, value: string) {
   }).format(new Date(value));
 }
 
+async function deleteCommunityEntry(resource: "accounts" | "restock-requests", id: string) {
+  const csrf = await fetch("/api/orders/csrf", {cache: "no-store"});
+  const {token} = await csrf.json() as {token?: string};
+  if (!csrf.ok || !token) throw new Error("Unable to verify the request.");
+
+  const response = await fetch(`/api/admin/community/${resource}/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    headers: {"X-CSRF-Token": token}
+  });
+  const data = await response.json() as {message?: string};
+  if (!response.ok) throw new Error(data.message ?? "Unable to delete this entry.");
+  return data.message;
+}
+
 export default function AdminCommunityClient({
   accounts,
   subscribers,
@@ -90,6 +107,7 @@ export default function AdminCommunityClient({
   totalSpent,
   locale
 }: AdminCommunityClientProps) {
+  const router = useRouter();
   const isArabic = locale === "ar";
   const [communityReviews, setCommunityReviews] = useState(reviews);
   const [subject, setSubject] = useState("");
@@ -107,6 +125,9 @@ export default function AdminCommunityClient({
   const [removedAccountIds, setRemovedAccountIds] = useState<string[]>([]);
   const [busyAccountId, setBusyAccountId] = useState<string | null>(null);
   const [accountStatus, setAccountStatus] = useState("");
+  const [busyRestockId, setBusyRestockId] = useState<string | null>(null);
+  const [restockStatus, setRestockStatus] = useState("");
+  const [refreshingRestock, startRestockRefresh] = useTransition();
   const accountsPanel = useRef<HTMLDivElement>(null);
 
   const currency = useMemo(
@@ -137,22 +158,29 @@ export default function AdminCommunityClient({
     setBusyAccountId(account.id);
     setAccountStatus("");
     try {
-      const csrf = await fetch("/api/orders/csrf", {cache: "no-store"});
-      const {token} = await csrf.json() as {token?: string};
-      if (!csrf.ok || !token) throw new Error("Unable to verify the request.");
-      const response = await fetch("/api/admin/community/accounts/" + encodeURIComponent(account.id), {
-        method: "DELETE",
-        headers: {"X-CSRF-Token": token}
-      });
-      const data = await response.json() as {message?: string};
-      if (!response.ok) throw new Error(data.message || "Unable to delete this account.");
+      const message = await deleteCommunityEntry("accounts", account.id);
       setRemovedAccountIds((ids) => [...ids, account.id]);
       setCommunityReviews((rows) => rows.filter((review) => review.userEmail !== account.email));
-      setAccountStatus(data.message ?? "Account deleted.");
+      setAccountStatus(message ?? "Account deleted.");
     } catch (error) {
       setAccountStatus(error instanceof Error ? error.message : "Unable to delete this account.");
     } finally {
       setBusyAccountId(null);
+    }
+  }
+
+  async function deleteRestockRequest(requester: RestockRequester, fragranceName: string, sizeML: number) {
+    if (!window.confirm(`Delete the ${fragranceName} ${sizeML}ml restock request for ${requester.email}?`)) return;
+    setBusyRestockId(requester.id);
+    setRestockStatus("");
+    try {
+      const message = await deleteCommunityEntry("restock-requests", requester.id);
+      setRestockStatus(message ?? "Restock request deleted.");
+      startRestockRefresh(() => router.refresh());
+    } catch (error) {
+      setRestockStatus(error instanceof Error ? error.message : "Unable to delete this restock request.");
+    } finally {
+      setBusyRestockId(null);
     }
   }
 
@@ -596,6 +624,7 @@ export default function AdminCommunityClient({
             </span>
           </div>
 
+          <p role="status" className={restockStatus ? "mb-4 text-sm text-on-surface/75" : "sr-only"}>{restockStatus}</p>
           {restockDemand.length > 0 ? (
             <div className="grid gap-4">
               {restockDemand.map((demand, index) => {
@@ -662,22 +691,24 @@ export default function AdminCommunityClient({
                           </div>
 
                           {variant.requesters.length > 0 ? (
-                            <div className="mt-3 flex flex-wrap gap-2">
-                              {variant.requesters.slice(0, 6).map((requester) => (
-                                <span
-                                  key={`${variant.id}-${requester.email}`}
-                                  title={`Requested ${formatDate(locale, requester.requestedAt)}`}
-                                  className="border border-outline/45 bg-surface px-2.5 py-1 text-xs text-on-surface/75"
-                                >
-                                  {requester.email}
-                                </span>
+                            <ul className="mt-3 max-h-56 space-y-2 overflow-y-auto pr-2">
+                              {variant.requesters.map((requester) => (
+                                <li key={requester.id} className="flex items-center justify-between gap-3 border border-outline/45 bg-surface px-2.5 py-2 text-xs text-on-surface/75">
+                                  <span className="min-w-0 break-all" title={`Requested ${formatDate(locale, requester.requestedAt)}`}>
+                                    {requester.email}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    aria-label={`Delete ${fragranceName} ${variant.sizeML}ml restock request for ${requester.email}`}
+                                    disabled={busyRestockId !== null || refreshingRestock}
+                                    onClick={() => void deleteRestockRequest(requester, fragranceName, variant.sizeML)}
+                                    className="shrink-0 border border-outline/70 px-2 py-1 hover:border-parchment disabled:opacity-50"
+                                  >
+                                    {busyRestockId === requester.id ? "Deleting…" : "Delete"}
+                                  </button>
+                                </li>
                               ))}
-                              {variant.requesters.length > 6 ? (
-                                <span className="px-2.5 py-1 text-xs text-on-surface/55">
-                                  +{variant.requesters.length - 6} more
-                                </span>
-                              ) : null}
-                            </div>
+                            </ul>
                           ) : (
                             <p className="mt-3 text-xs text-on-surface/55">
                               No active waitlist; historical demand is retained for planning.

@@ -34,7 +34,7 @@ type RestockDemandRow = {
     activeRequestCount: number;
     totalDemand: number;
     latestRequestAt: string;
-    requesters: {email: string; requestedAt: string; locale: string}[];
+    requesters: {id: string; email: string; requestedAt: string}[];
   }[];
 };
 
@@ -101,8 +101,8 @@ export default async function AdminCommunityPage({
     prisma.restockRequest.findMany({
       orderBy: {requestedAt: "desc"},
       select: {
+        id: true,
         email: true,
-        locale: true,
         requestCount: true,
         requestedAt: true,
         notifiedAt: true,
@@ -207,9 +207,9 @@ export default async function AdminCommunityPage({
       demand.activeRequestCount += 1;
       variantDemand.activeRequestCount += 1;
       variantDemand.requesters.push({
+        id: request.id,
         email: request.email,
-        requestedAt: request.requestedAt.toISOString(),
-        locale: request.locale
+        requestedAt: request.requestedAt.toISOString()
       });
     }
   }
