@@ -27,9 +27,9 @@ Keep the application container reachable from Caddy only. The app uses the last 
 
 Configure `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` together in the production application environment to enable Cloudflare Turnstile. Restrict the widget to `valentro-fragrance.com` and keep the secret in Hostinger. The app uses `NEXT_PUBLIC_SITE_URL` or `NEXTAUTH_URL` to verify the expected hostname. Customer sign-in uses the existing Resend configuration and `NEWSLETTER_FROM_EMAIL` unless `AUTH_FROM_EMAIL` is set.
 
-Cash-on-delivery stock is allocated when staff confirms the order. InstaPay holds expire after 20 minutes. A payment report extends the hold to allow up to 60 minutes for staff to verify it. If the hold expires before verification, reconcile any transfer before advising the customer to try again. The production Node.js process releases expired holds. Checkout receipts and order tracking remain available to the browser that placed the order and through verified email sign-in.
+Cash-on-delivery stock is allocated when the order is placed. InstaPay holds expire after 20 minutes unless the customer reports a transfer. Staff have 72 hours from the first report to verify the transfer. If the hold expires before verification, reconcile any transfer before advising the customer to try again. The production Node.js process releases expired holds. Checkout receipts and order tracking remain available to the browser that placed the order and through verified email sign-in.
 
-The security migration preserves stock reservations on orders created before the rollout. Once the new app starts accepting unreserved requests, use a forward fix for order management. An older app revision interprets those requests as already reserved.
+Pending cash-on-delivery orders created during the earlier confirmation-only allocation period are reserved when staff confirms them. New newsletter subscriptions require confirmation via an email sent using the production Resend and newsletter sender settings.
 
 ## Operations
 

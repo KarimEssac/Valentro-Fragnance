@@ -36,7 +36,7 @@ export default async function middleware(request: NextRequest) {
   }
 
   const response = intlMiddleware(request);
-  if (/^\/(en|ar)\/(account|admin|cart|checkout|login|orders)(\/|$)/.test(request.nextUrl.pathname)) {
+  if (/^\/(en|ar)\/(account|admin|cart|checkout|login|newsletter\/confirm|orders)(\/|$)/.test(request.nextUrl.pathname)) {
     response.headers.set("X-Robots-Tag", "noindex");
   }
   return response;

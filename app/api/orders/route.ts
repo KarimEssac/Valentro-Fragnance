@@ -366,7 +366,7 @@ export async function POST(request: NextRequest) {
         accountDiscounts
       });
 
-      while (isInstapay && selectedDiscount && selectedDiscount.source !== "PRODUCT") {
+      while (selectedDiscount && selectedDiscount.source !== "PRODUCT") {
         const eligibilityWhere =
           selectedDiscount.source === "COUPON"
             ? couponCodeWhere(checkout.couponCode, customerId, pricingTime)
@@ -422,7 +422,7 @@ export async function POST(request: NextRequest) {
         });
       }
 
-      if (isInstapay) await reserveOrderStock(tx, orderItems, true);
+      await reserveOrderStock(tx, orderItems, isInstapay);
 
       const discountAmount = selectedDiscount?.discountAmount ?? 0;
       const total = Math.max(0, subtotal - discountAmount) + checkout.shippingAmount;
@@ -436,7 +436,7 @@ export async function POST(request: NextRequest) {
           userId: customerId ?? guestOrderOwnerId,
           checkoutKey,
           reviewReasons,
-          inventoryReserved: isInstapay,
+          inventoryReserved: true,
           reservationExpiresAt: isInstapay ? new Date(Date.now() + transferWindowMs) : null,
           paymentMethod: checkout.paymentMethod,
           instapayClaimTokenHash: claimToken
@@ -478,7 +478,7 @@ export async function POST(request: NextRequest) {
       order = await createOrder();
     }
 
-    if (isInstapay) revalidateTag(STOREFRONT_FRAGRANCES_TAG, {expire: 0});
+    revalidateTag(STOREFRONT_FRAGRANCES_TAG, {expire: 0});
     console.info("Checkout received", {orderId: order.id, paymentMethod: checkout.paymentMethod});
 
     try {

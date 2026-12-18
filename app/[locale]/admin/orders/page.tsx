@@ -66,6 +66,7 @@ export default async function AdminOrdersPage({params}: AdminOrdersPageProps) {
       paymentMethod: order.paymentMethod,
       instapayClaimedAt: order.instapayClaimedAt?.toISOString() ?? null,
       instapayVerifiedAt: order.instapayVerifiedAt?.toISOString() ?? null,
+      reservationExpiresAt: order.reservationExpiresAt?.toISOString() ?? null,
       paymentMethodChangedAt: order.paymentMethodChangedAt?.toISOString() ?? null,
       paymentMethodChangeReason: order.paymentMethodChangeReason,
       itemCount,

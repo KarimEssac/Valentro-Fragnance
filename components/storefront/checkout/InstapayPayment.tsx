@@ -74,7 +74,7 @@ export default function InstapayPayment({orderId, total, locale, initialClaimTok
         <p className="label-caps text-gold">InstaPay transfer</p>
         <h2 className="mt-2 font-serif text-3xl">{verified ? "Payment verified" : "Payment report received"}</h2>
         <p className="mt-3 text-sm leading-6 text-on-surface/75">
-          {verified ? "Valentro has verified your InstaPay transfer." : "You reported your transfer. Valentro will verify it manually before preparing your order."}
+          {verified ? "Valentro has verified your InstaPay transfer." : "You reported your transfer. Allow up to three days for Valentro to verify it."}
         </p>
         <p className="mt-3 break-all font-mono text-xs text-on-surface/65">Order ID: {orderId}</p>
         {message ? <p role="status" className="mt-2 text-sm text-gold">{message}</p> : null}

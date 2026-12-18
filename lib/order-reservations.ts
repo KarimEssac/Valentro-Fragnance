@@ -4,7 +4,7 @@ import {prisma} from "@/lib/prisma";
 
 export const guestOrderOwnerId = "guest-order-owner";
 export const transferWindowMs = 20 * 60_000;
-export const paymentReviewWindowMs = 60 * 60_000;
+export const paymentReviewWindowMs = 3 * 24 * 60 * 60_000;
 
 export class OrderRuleError extends Error {}
 
@@ -124,6 +124,7 @@ export function startOrderMaintenance() {
       if (now.getTime() >= cleanupAfter) {
         await prisma.requestLimit.deleteMany({where: {expiresAt: {lte: now}}});
         await prisma.customerSignInToken.deleteMany({where: {expiresAt: {lte: now}}});
+        await prisma.newsletterConfirmation.deleteMany({where: {expiresAt: {lte: now}}});
         cleanupAfter = now.getTime() + 60 * 60_000;
       }
     } catch {

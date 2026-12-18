@@ -10,10 +10,11 @@ import {BrandSocialIcon, valentroSocialLinks} from "@/components/storefront/layo
 export default function Footer() {
   const locale = useLocale();
   const t = useTranslations("footer");
+  const newsletter = useTranslations("footer.newsletter");
   const [email, setEmail] = useState("");
-  const [subscribed, setSubscribed] = useState(false);
+  const [requested, setRequested] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<"provider" | "invalidEmail" | "rateLimited" | "error" | null>(null);
 
   const isRtl = locale === "ar";
 
@@ -22,21 +23,27 @@ export default function Footer() {
     if (!email.trim()) return;
 
     setLoading(true);
-    setError(false);
+    setError(null);
 
     try {
       const response = await fetch("/api/newsletter", {
         method: "POST",
         headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({email})
+        body: JSON.stringify({email, locale})
       });
 
-      if (!response.ok) throw new Error("Subscription failed");
-
-      setSubscribed(true);
+      if (!response.ok) {
+        const result = await response.json().catch(() => null) as {code?: string} | null;
+        const code = result?.code;
+        setError(code === "unsupported_provider" ? "provider" :
+          code === "invalid_email" ? "invalidEmail" :
+          code === "rate_limited" ? "rateLimited" : "error");
+        return;
+      }
+      setRequested(true);
       setEmail("");
     } catch {
-      setError(true);
+      setError("error");
     } finally {
       setLoading(false);
     }
@@ -109,14 +116,17 @@ export default function Footer() {
         <div className={`flex flex-col items-center gap-4 md:col-span-5 md:items-start ${isRtl ? "md:pr-8" : "md:pl-8"}`}>
           <h3 className="font-headline-md text-headline-md text-primary dark:text-on-primary">{t("newsletter.title")}</h3>
           <p className="font-body-md text-body-md text-muted-brass max-w-sm">{t("newsletter.description")}</p>
-          {subscribed ? (
-            <p className="text-warm-gold font-body-md py-2">{t("newsletter.success")}</p>
+          {requested ? (
+            <p className="text-warm-gold font-body-md py-2" role="status">{newsletter("success")}</p>
           ) : (
             <form className="flex flex-col sm:flex-row gap-4 w-full max-w-sm sm:max-w-none" onSubmit={handleSubscribe}>
               <div className="relative w-full">
                 <input
                   className="w-full bg-transparent border-0 border-b border-muted-brass text-deep-onyx outline-none focus:border-muted-brass focus:outline-none focus:ring-0 focus-visible:outline-none transition-colors pb-2 px-0 font-body-md placeholder-muted-brass/50 text-center md:text-start"
                   type="email"
+                  autoComplete="email"
+                  aria-label={newsletter("placeholder")}
+                  maxLength={254}
                   placeholder={t("newsletter.placeholder")}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -132,7 +142,7 @@ export default function Footer() {
               </button>
             </form>
           )}
-          {error && <p className="text-sm text-red-700" role="alert">{t("newsletter.error")}</p>}
+          {error && <p className="text-sm text-red-700" role="alert">{newsletter(error)}</p>}
         </div>
       </div>
 

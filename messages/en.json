@@ -120,8 +120,18 @@
       "description": "Subscribe for exclusive invitations to private viewings and new olfactory reveals.",
       "placeholder": "Your email address",
       "button": "Subscribe",
-      "success": "Thank you for subscribing!",
-      "error": "Unable to subscribe right now. Please try again."
+      "success": "If you are new to the newsletter, check your inbox for a confirmation link.",
+      "provider": "Use an address from a supported provider like Gmail, Outlook, Hotmail, Yahoo, iCloud or Proton Mail.",
+      "invalidEmail": "Enter a valid email address.",
+      "rateLimited": "Too many requests. Please try again later.",
+      "error": "Unable to subscribe right now. Please try again.",
+      "confirmTitle": "Confirm your newsletter subscription",
+      "confirmDescription": "Confirm to receive Valentro’s newsletter at the address you entered.",
+      "confirmButton": "Confirm subscription",
+      "confirming": "Confirming…",
+      "confirmed": "You’re subscribed to the Valentro newsletter.",
+      "invalidLink": "This confirmation link expired or was already used. You can request a new link from the storefront.",
+      "returnToStore": "Back to the store"
     },
     "rights": "© 2026 VALENTRO ATELIER. ALL RIGHTS RESERVED.",
     "origin": "Made in Egypt"

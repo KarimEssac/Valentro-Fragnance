@@ -88,10 +88,12 @@ export async function PATCH(request: NextRequest, {params}: AdminOrderRouteProps
         if (previous.status === OrderStatus.SHIPPED || previous.status === OrderStatus.DELIVERED) {
           throw new OrderRuleError("Shipped orders cannot be converted");
         }
-        await releaseOrderStock(tx, previous);
-        changedStock = previous.inventoryReserved;
+        if (previous.reservationExpiresAt && previous.reservationExpiresAt <= new Date()) {
+          throw new OrderRuleError("This reservation has expired. Ask the customer to place a new order.");
+        }
         await tx.order.update({where: {id}, data: {
-          ...clearedHold,
+          reservationExpiresAt: null,
+          instapayClaimTokenHash: null,
           paymentMethod: PaymentMethod.CASH_ON_DELIVERY,
           status: OrderStatus.PENDING,
           paymentMethodChangedAt: new Date(),
@@ -114,11 +116,13 @@ export async function PATCH(request: NextRequest, {params}: AdminOrderRouteProps
             if (!claimed.count) throw new OrderRuleError("The order coupon has reached its usage limit.");
           }
           changedStock = true;
-          confirmedCashRequest = true;
         }
+        confirmedCashRequest = previous.status === OrderStatus.PENDING &&
+          previous.paymentMethod === PaymentMethod.CASH_ON_DELIVERY &&
+          status === OrderStatus.CONFIRMED && (changedStock || previous.checkoutKey !== null);
         await tx.order.update({
           where: {id},
-          data: {status: status as OrderStatus, ...(confirmedCashRequest ? {inventoryReserved: true} : {})}
+          data: {status: status as OrderStatus, ...(changedStock ? {inventoryReserved: true} : {})}
         });
       }
 
@@ -126,6 +130,7 @@ export async function PATCH(request: NextRequest, {params}: AdminOrderRouteProps
         where: {id},
         select: {
           id: true, status: true, paymentMethod: true, instapayClaimedAt: true, instapayVerifiedAt: true,
+          reservationExpiresAt: true,
           paymentMethodChangedAt: true, paymentMethodChangeReason: true
         }
       });

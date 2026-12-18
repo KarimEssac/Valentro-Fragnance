@@ -41,6 +41,7 @@ export type AdminOrderRow = {
   paymentMethod: string;
   instapayClaimedAt: string | null;
   instapayVerifiedAt: string | null;
+  reservationExpiresAt: string | null;
   paymentMethodChangedAt: string | null;
   paymentMethodChangeReason: string | null;
   itemCount: number;
@@ -322,6 +323,15 @@ export default function AdminOrdersClient({
                 {order.instapayVerifiedAt ? "Transfer verified by admin" : order.instapayClaimedAt ? "Customer claims transfer sent — verify in InstaPay" : "Awaiting customer transfer claim"}
               </p>
               <p className="mt-2 break-all font-mono text-xs text-on-surface/65">Transfer note: {order.id}</p>
+              {order.instapayClaimedAt && !order.instapayVerifiedAt && order.reservationExpiresAt && order.status !== "CANCELLED" && (
+                <p className="mt-2 text-xs text-gold">
+                  Verify by {new Intl.DateTimeFormat(locale, {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                    timeZone: "Africa/Cairo"
+                  }).format(new Date(order.reservationExpiresAt))} Cairo time.
+                </p>
+              )}
               {!order.instapayVerifiedAt && order.status !== "CANCELLED" ? (
                 <div className="mt-4 space-y-3">
                   <button type="button" disabled={isUpdatingOrder} onClick={() => {

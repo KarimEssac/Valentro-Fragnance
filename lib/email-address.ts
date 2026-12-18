@@ -1,5 +1,7 @@
 const localPart = /^[a-z0-9_+%'-]+(?:\.[a-z0-9_+%'-]+)*$/i;
 const domainLabel = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i;
+const exampleDomains = /(?:^|\.)example\.(?:com|net|org)$/;
+const reservedSuffixes = new Set(["example", "localhost", "test"]);
 
 export function normalizeEmail(value: unknown) {
   if (typeof value !== "string") return null;
@@ -12,5 +14,7 @@ export function normalizeEmail(value: unknown) {
   const labels = domain.split(".");
   if (labels.length < 2 || !labels.every((label) => domainLabel.test(label))) return null;
   if (labels.at(-1) === "invalid") return null;
+  if (process.env.NODE_ENV === "production" &&
+      (exampleDomains.test(domain) || reservedSuffixes.has(labels[labels.length - 1]))) return null;
   return email;
 }

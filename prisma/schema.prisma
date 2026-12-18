@@ -143,6 +143,14 @@ model NewsletterSubscriber {
   @@index([createdAt])
 }
 
+model NewsletterConfirmation {
+  tokenHash String   @id
+  email     String
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+
 model Testimonial {
   id          String     @id @default(cuid())
   messageEn   String

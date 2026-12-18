@@ -490,12 +490,12 @@ export default function CheckoutClient() {
     return (
       <main className="min-h-screen bg-bg px-gutter pb-20 text-parchment lg:px-16">
         <section className="mx-auto max-w-2xl border border-outline bg-surface px-6 py-10 text-center">
-          <p className="label-caps text-gold">{paymentMethod === "INSTAPAY" ? "Order Reserved" : "Order Request Received"}</p>
+          <p className="label-caps text-gold">{paymentMethod === "INSTAPAY" ? "Order Reserved" : "Order Received"}</p>
           <h1 className="mt-3 font-serif text-4xl leading-tight sm:text-5xl">
             {paymentMethod === "INSTAPAY" ? "Complete your InstaPay transfer" : "We will confirm your order"}
           </h1>
           <p className="mx-auto mt-4 max-w-md text-sm leading-6 text-on-surface/75">
-            Your order number is {orderId}. {paymentMethod === "INSTAPAY" ? "Your payment awaits manual verification." : "A Valentro advisor will contact you to confirm availability and delivery."}
+            Your order number is {orderId}. {paymentMethod === "INSTAPAY" ? "Your transfer will be verified after you report it." : "A Valentro advisor will contact you to confirm delivery."}
           </p>
           {paymentMethod === "INSTAPAY" ? <div className="mt-7 text-left"><InstapayPayment orderId={orderId} total={orderTotal} locale={locale} initialClaimToken={claimToken} expiresAt={reservationExpiresAt} claimed={false} verified={false} /></div> : null}
           <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
