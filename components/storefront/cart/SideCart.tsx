@@ -383,7 +383,7 @@ export default function SideCart({open, onClose}: SideCartProps) {
                     : "Sale";
 
                 return (
-                  <article key={item.variantId} className="group flex gap-5">
+                  <article key={item.variantId} className="group flex items-center gap-3 sm:gap-5">
                     <Link
                       href={itemHref}
                       onClick={
@@ -394,65 +394,64 @@ export default function SideCart({open, onClose}: SideCartProps) {
                       }
                       data-product-image-transition-link={isCollection ? undefined : true}
                       data-product-transition-source={isCollection ? undefined : true}
-                      className="relative h-32 w-24 shrink-0 overflow-hidden bg-surface-mid"
+                      className="relative h-24 w-[4.5rem] shrink-0 overflow-hidden bg-surface-mid min-[420px]:h-28 min-[420px]:w-[5.25rem] sm:h-32 sm:w-24"
                     >
                       {item.image ? (
                         <Image
                           src={item.image}
                           alt={item.name}
                           fill
-                          sizes="96px"
+                          sizes="(min-width: 640px) 96px, (min-width: 420px) 84px, 72px"
                           className="object-cover transition-transform duration-700 group-hover:scale-[1.03]"
                         />
                       ) : null}
                     </Link>
 
-                    <div className="flex flex-1 flex-col py-1">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <Link
-                            href={itemHref}
-                            onClick={
-                              isCollection
-                                ? undefined
-                                : (event) =>
-                                    navigateToFragrance(event, item.slug, item.image, item.name)
-                            }
-                            data-product-image-transition-link
-                            className="font-serif text-xl leading-tight transition-colors hover:text-gold"
-                          >
-                            {item.name}
-                          </Link>
-                          <p className="label-caps mt-1 text-on-surface/65">
-                            {itemMeta}
-                          </p>
-                          {hasProductDiscount ? (
-                            <span className="label-caps mt-2 inline-flex border border-gold/55 bg-gold/10 px-2 py-1 text-[9px] text-gold">
-                              {discountLabel}
-                            </span>
-                          ) : null}
-                        </div>
+                    <div className="flex min-w-0 flex-1 flex-col gap-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <Link
+                          href={itemHref}
+                          onClick={
+                            isCollection
+                              ? undefined
+                              : (event) =>
+                                  navigateToFragrance(event, item.slug, item.image, item.name)
+                          }
+                          data-product-image-transition-link
+                          className="min-w-0 break-words font-serif text-xl leading-tight transition-colors hover:text-gold"
+                        >
+                          {item.name}
+                        </Link>
                         <button
                           type="button"
                           aria-label="Remove item"
                           onClick={() => changeCartQuantity(item.variantId, "remove")}
-                          className="text-on-surface/60 transition-colors hover:text-red-700"
+                          className="focus-gold -mr-1 flex h-7 w-7 shrink-0 items-center justify-center text-on-surface/60 transition-colors hover:text-red-700"
                         >
                           ×
                         </button>
                       </div>
 
-                      <div className="mt-auto flex items-end justify-between gap-4">
-                        <div className="flex items-center border-b border-outline pb-1">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="label-caps text-on-surface/65">{itemMeta}</span>
+                        {hasProductDiscount ? (
+                          <span className="label-caps border border-gold/55 bg-gold/10 px-2 py-0.5 text-[9px] leading-tight text-gold">
+                            {discountLabel}
+                          </span>
+                        ) : null}
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                        <div className="flex h-8 shrink-0 items-center border border-outline/70">
                           <button
                             type="button"
                             aria-label="Decrease quantity"
                             onClick={() => changeCartQuantity(item.variantId, -1)}
-                            className="focus-gold px-2 text-parchment hover:text-gold"
+                            className="focus-gold h-full min-w-8 text-parchment hover:text-gold"
                           >
                             -
                           </button>
-                          <span className="w-8 text-center text-sm">
+                          <span className="min-w-6 px-1 text-center text-sm">
                             {item.quantity}
                           </span>
                           <button
@@ -460,18 +459,18 @@ export default function SideCart({open, onClose}: SideCartProps) {
                             aria-label="Increase quantity"
                             onClick={() => changeCartQuantity(item.variantId, 1)}
                             disabled={!item.inventory?.length || cartQuantityRemaining(items, item.variantId, item.inventory) < 1}
-                            className="focus-gold px-2 text-parchment hover:text-gold disabled:cursor-not-allowed disabled:opacity-40"
+                            className="focus-gold h-full min-w-8 text-parchment hover:text-gold disabled:cursor-not-allowed disabled:opacity-40"
                           >
                             +
                           </button>
                         </div>
-                        <div className="text-right">
+                        <div className="ml-auto text-right">
                           {hasProductDiscount ? (
                             <p className="text-xs text-on-surface/55 line-through">
                               {priceFormatter.format(originalLineTotal)}
                             </p>
                           ) : null}
-                          <span className="font-serif text-xl">
+                          <span className="block font-serif text-lg leading-tight sm:text-xl">
                             {priceFormatter.format(lineTotal)}
                           </span>
                         </div>
