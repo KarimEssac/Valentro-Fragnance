@@ -1,0 +1,1 @@
+ALTER TABLE "Order" ADD COLUMN "isOffline" BOOLEAN NOT NULL DEFAULT false;

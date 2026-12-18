@@ -2,16 +2,9 @@
 
 import {useMemo, useState} from "react";
 
+import OfflineSaleForm from "@/components/admin/OfflineSaleForm";
 import ValentroSelect from "@/components/ui/ValentroSelect";
-
-type AdminOrderItem = {
-  fragranceName: string;
-  collectionId?: string | null;
-  sizeML: number;
-  quantity: number;
-  unitPrice: string;
-  totalPrice: string;
-};
+import type {AdminOrderRow} from "@/lib/admin-order-row";
 
 type AddressSnapshot = {
   email?: string;
@@ -24,31 +17,6 @@ type AddressSnapshot = {
   postalCode?: string | null;
   phone?: string;
   country?: string;
-};
-
-export type AdminOrderRow = {
-  id: string;
-  shortId: string;
-  createdAt: string;
-  customerName: string;
-  customerEmail: string;
-  subtotal: string;
-  discountAmount: string;
-  shippingAmount: string;
-  total: string;
-  status: string;
-  reviewReasons?: string[];
-  paymentMethod: string;
-  instapayClaimedAt: string | null;
-  instapayVerifiedAt: string | null;
-  reservationExpiresAt: string | null;
-  paymentMethodChangedAt: string | null;
-  paymentMethodChangeReason: string | null;
-  itemCount: number;
-  itemsPreview: string;
-  addressSnapshot: unknown;
-  notes: string | null;
-  items: AdminOrderItem[];
 };
 
 type AdminOrdersClientProps = {
@@ -88,7 +56,7 @@ function visiblePages(currentPage: number, totalPages: number): (number | "ellip
   return pages;
 }
 
-function StatusBadge({status}: {status: string}) {
+function StatusBadge({status, isOffline}: {status: string; isOffline: boolean}) {
   const classes: Record<string, string> = {
     PENDING: "border-gold/60 text-gold",
     CONFIRMED: "border-green-800/40 text-green-800",
@@ -104,7 +72,7 @@ function StatusBadge({status}: {status: string}) {
         classes[status] ?? "border-outline text-on-surface"
       }`}
     >
-      {status.toLowerCase().replace("_", " ")}
+      {isOffline && status === "DELIVERED" ? "Completed" : status.toLowerCase().replace("_", " ")}
     </span>
   );
 }
@@ -154,6 +122,7 @@ export default function AdminOrdersClient({
   const [message, setMessage] = useState("");
   const [isUpdatingOrder, setIsUpdatingOrder] = useState(false);
   const [conversionReason, setConversionReason] = useState("");
+  const [recordingOfflineSale, setRecordingOfflineSale] = useState(false);
 
   const dateFormatter = useMemo(
     () =>
@@ -226,17 +195,31 @@ export default function AdminOrdersClient({
     [orderRows]
   );
 
+  function onOfflineSaleSaved(order: AdminOrderRow) {
+    setOrderRows((current) => [order, ...current.filter((row) => row.id !== order.id)]);
+    setSelectedOrderId(order.id);
+    setQuery("");
+    setStatus("ALL");
+    setCurrentPage(1);
+    setRecordingOfflineSale(false);
+    setMessage("Offline sale recorded.");
+  }
+
   async function updateOrderStatus(order: AdminOrderRow, nextStatus: string) {
     const isDeletion = nextStatus === "DELETE";
     const wasShipped = order.status === "SHIPPED" || order.status === "DELIVERED";
 
     if (isDeletion || nextStatus === "CANCELLED") {
-      const action = isDeletion ? "Permanently delete this order and all its items?" : "Cancel this order?";
-      const restock = order.status === "CANCELLED"
-        ? ""
-        : "\n\nThis restores the purchased quantities and releases any coupon use.";
-      const returned = wasShipped ? "\n\nConfirm that all shipped items have been returned and can be restocked." : "";
-      if (!window.confirm(action + restock + returned)) return;
+      if (order.isOffline) {
+        if (!window.confirm("Cancel this sale and return its items to stock? Confirm the items are available to restock.")) return;
+      } else {
+        const action = isDeletion ? "Permanently delete this order and all its items?" : "Cancel this order?";
+        const restock = order.status === "CANCELLED"
+          ? ""
+          : "\n\nThis restores the purchased quantities and releases any coupon use.";
+        const returned = wasShipped ? "\n\nConfirm that all shipped items have been returned and can be restocked." : "";
+        if (!window.confirm(action + restock + returned)) return;
+      }
     }
 
     await updateOrder(order.id, isDeletion
@@ -299,106 +282,121 @@ export default function AdminOrdersClient({
         <div className="border-b border-outline/60 pb-5">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <p className="label-caps mb-2 text-gold">Order Details</p>
+              <p className="label-caps mb-2 text-gold">{order.isOffline ? "Offline sale" : "Order Details"}</p>
               <h2 className="font-serif text-3xl leading-tight">{order.shortId}</h2>
             </div>
-            <StatusBadge status={order.status} />
+            <StatusBadge status={order.status} isOffline={order.isOffline} />
           </div>
           <p className="mt-3 text-sm text-on-surface/70">
             {dateFormatter.format(new Date(order.createdAt))}
           </p>
         </div>
 
-        <div className="border-b border-outline/60 py-5">
-          <p className="label-caps mb-3 text-gold">Payment</p>
-          <p className="text-sm text-parchment">{order.paymentMethod === "INSTAPAY" ? "InstaPay" : "Cash on delivery"}</p>
-          {Boolean(order.reviewReasons?.length) && (
-            <ul aria-label="Order review" className="mt-2 space-y-1 text-xs text-gold">
-              {order.reviewReasons?.map((reason) => <li key={reason}>{reason}</li>)}
-            </ul>
-          )}
-          {order.paymentMethod === "INSTAPAY" ? (
-            <>
-              <p className="mt-2 text-sm text-on-surface/75">
-                {order.instapayVerifiedAt ? "Transfer verified by admin" : order.instapayClaimedAt ? "Customer claims transfer sent — verify in InstaPay" : "Awaiting customer transfer claim"}
-              </p>
-              <p className="mt-2 break-all font-mono text-xs text-on-surface/65">Transfer note: {order.id}</p>
-              {order.instapayClaimedAt && !order.instapayVerifiedAt && order.reservationExpiresAt && order.status !== "CANCELLED" && (
-                <p className="mt-2 text-xs text-gold">
-                  Verify by {new Intl.DateTimeFormat(locale, {
-                    dateStyle: "medium",
-                    timeStyle: "short",
-                    timeZone: "Africa/Cairo"
-                  }).format(new Date(order.reservationExpiresAt))} Cairo time.
+        {!order.isOffline && (
+          <div className="border-b border-outline/60 py-5">
+            <p className="label-caps mb-3 text-gold">Payment</p>
+            <p className="text-sm text-parchment">{order.paymentMethod === "INSTAPAY" ? "InstaPay" : "Cash on delivery"}</p>
+            {Boolean(order.reviewReasons?.length) && (
+              <ul aria-label="Order review" className="mt-2 space-y-1 text-xs text-gold">
+                {order.reviewReasons?.map((reason) => <li key={reason}>{reason}</li>)}
+              </ul>
+            )}
+            {order.paymentMethod === "INSTAPAY" ? (
+              <>
+                <p className="mt-2 text-sm text-on-surface/75">
+                  {order.instapayVerifiedAt ? "Transfer verified by admin" : order.instapayClaimedAt ? "Customer claims transfer sent — verify in InstaPay" : "Awaiting customer transfer claim"}
                 </p>
-              )}
-              {!order.instapayVerifiedAt && order.status !== "CANCELLED" ? (
-                <div className="mt-4 space-y-3">
-                  <button type="button" disabled={isUpdatingOrder} onClick={() => {
-                    if (window.confirm("Have you independently found this transfer in InstaPay?")) updateOrder(order.id, {action: "verifyInstapay"});
-                  }} className="label-caps min-h-10 w-full border border-gold px-3 text-gold disabled:opacity-50">Mark transfer verified</button>
-                  <p className="text-xs leading-5 text-on-surface/65">After contacting the customer, you can switch this unverified order to cash on delivery.</p>
-                  <input value={conversionReason} onChange={(event) => setConversionReason(event.target.value)} maxLength={300} placeholder="Reason for changing payment method" aria-label="Reason for changing payment method" className="min-h-10 w-full border border-outline bg-surface-hi px-3 text-sm text-parchment" />
-                  <button type="button" disabled={isUpdatingOrder || conversionReason.trim().length < 5} onClick={() => updateOrder(order.id, {action: "convertToCash", reason: conversionReason})} className="label-caps min-h-10 w-full border border-outline px-3 disabled:opacity-50">Switch to cash on delivery</button>
-                </div>
-              ) : null}
-            </>
-          ) : null}
-          {order.paymentMethodChangedAt ? (
-            <p className="mt-3 text-xs leading-5 text-on-surface/65">Changed from InstaPay on {dateFormatter.format(new Date(order.paymentMethodChangedAt))}. Reason: {order.paymentMethodChangeReason}</p>
-          ) : null}
-        </div>
-
-        <div className="border-b border-outline/60 py-5">
-          <label className="block">
-            <span className="label-caps mb-2 block text-on-surface/70">
-              Move Status
-            </span>
-            <ValentroSelect
-              value={order.status}
-              disabled={isUpdatingOrder}
-              onChange={(event) => updateOrderStatus(order, event.target.value)}
-              className="min-h-11 bg-surface-hi"
-            >
-              {editableStatuses.map((option) => (
-                <option
-                  key={option}
-                  value={option}
-                  disabled={order.status === "CANCELLED" && option !== "CANCELLED"}
-                >
-                  {option.toLowerCase().replace("_", " ")}
-                </option>
-              ))}
-              <option value="DELETE">Delete</option>
-            </ValentroSelect>
-          </label>
-        </div>
-
-        <div className="border-b border-outline/60 py-5">
-          <p className="label-caps mb-3 text-gold">Customer</p>
-          <p className="font-semibold text-parchment">{order.customerName}</p>
-          <p className="mt-1 break-all text-sm text-on-surface/70">
-            {order.customerEmail}
-          </p>
-          <p className="mt-3 text-sm text-on-surface/75">
-            {[address.firstName, address.lastName].filter(Boolean).join(" ")}
-          </p>
-          <p className="mt-1 text-sm text-on-surface/75">{address.phone}</p>
-        </div>
-
-        <div className="border-b border-outline/60 py-5">
-          <p className="label-caps mb-3 text-gold">Delivery Address</p>
-          <div className="space-y-1 text-sm leading-6 text-on-surface/75">
-            <p>{address.address}</p>
-            {address.apartment ? <p>{address.apartment}</p> : null}
-            <p>
-              {[address.city, address.governorate, address.postalCode]
-                .filter(Boolean)
-                .join(", ")}
-            </p>
-            <p>{address.country ?? "Egypt"}</p>
+                <p className="mt-2 break-all font-mono text-xs text-on-surface/65">Transfer note: {order.id}</p>
+                {order.instapayClaimedAt && !order.instapayVerifiedAt && order.reservationExpiresAt && order.status !== "CANCELLED" && (
+                  <p className="mt-2 text-xs text-gold">
+                    Verify by {new Intl.DateTimeFormat(locale, {
+                      dateStyle: "medium",
+                      timeStyle: "short",
+                      timeZone: "Africa/Cairo"
+                    }).format(new Date(order.reservationExpiresAt))} Cairo time.
+                  </p>
+                )}
+                {!order.instapayVerifiedAt && order.status !== "CANCELLED" ? (
+                  <div className="mt-4 space-y-3">
+                    <button type="button" disabled={isUpdatingOrder} onClick={() => {
+                      if (window.confirm("Have you independently found this transfer in InstaPay?")) updateOrder(order.id, {action: "verifyInstapay"});
+                    }} className="label-caps min-h-10 w-full border border-gold px-3 text-gold disabled:opacity-50">Mark transfer verified</button>
+                    <p className="text-xs leading-5 text-on-surface/65">After contacting the customer, you can switch this unverified order to cash on delivery.</p>
+                    <input value={conversionReason} onChange={(event) => setConversionReason(event.target.value)} maxLength={300} placeholder="Reason for changing payment method" aria-label="Reason for changing payment method" className="min-h-10 w-full border border-outline bg-surface-hi px-3 text-sm text-parchment" />
+                    <button type="button" disabled={isUpdatingOrder || conversionReason.trim().length < 5} onClick={() => updateOrder(order.id, {action: "convertToCash", reason: conversionReason})} className="label-caps min-h-10 w-full border border-outline px-3 disabled:opacity-50">Switch to cash on delivery</button>
+                  </div>
+                ) : null}
+              </>
+            ) : null}
+            {order.paymentMethodChangedAt ? (
+              <p className="mt-3 text-xs leading-5 text-on-surface/65">Changed from InstaPay on {dateFormatter.format(new Date(order.paymentMethodChangedAt))}. Reason: {order.paymentMethodChangeReason}</p>
+            ) : null}
           </div>
-        </div>
+        )}
+
+        {order.isOffline ? (
+          order.status !== "CANCELLED" && (
+            <div className="border-b border-outline/60 py-5">
+              <button type="button" disabled={isUpdatingOrder} onClick={() => void updateOrderStatus(order, "CANCELLED")}
+                className="label-caps min-h-10 border border-outline px-3 text-parchment hover:border-gold disabled:opacity-50">
+                Cancel sale
+              </button>
+            </div>
+          )
+        ) : (
+          <>
+            <div className="border-b border-outline/60 py-5">
+              <label className="block">
+                <span className="label-caps mb-2 block text-on-surface/70">
+                  Move Status
+                </span>
+                <ValentroSelect
+                  value={order.status}
+                  disabled={isUpdatingOrder}
+                  onChange={(event) => updateOrderStatus(order, event.target.value)}
+                  className="min-h-11 bg-surface-hi"
+                >
+                  {editableStatuses.map((option) => (
+                    <option
+                      key={option}
+                      value={option}
+                      disabled={order.status === "CANCELLED" && option !== "CANCELLED"}
+                    >
+                      {option.toLowerCase().replace("_", " ")}
+                    </option>
+                  ))}
+                  <option value="DELETE">Delete</option>
+                </ValentroSelect>
+              </label>
+            </div>
+
+            <div className="border-b border-outline/60 py-5">
+              <p className="label-caps mb-3 text-gold">Customer</p>
+              <p className="font-semibold text-parchment">{order.customerName}</p>
+              <p className="mt-1 break-all text-sm text-on-surface/70">
+                {order.customerEmail}
+              </p>
+              <p className="mt-3 text-sm text-on-surface/75">
+                {[address.firstName, address.lastName].filter(Boolean).join(" ")}
+              </p>
+              <p className="mt-1 text-sm text-on-surface/75">{address.phone}</p>
+            </div>
+
+            <div className="border-b border-outline/60 py-5">
+              <p className="label-caps mb-3 text-gold">Delivery Address</p>
+              <div className="space-y-1 text-sm leading-6 text-on-surface/75">
+                <p>{address.address}</p>
+                {address.apartment ? <p>{address.apartment}</p> : null}
+                <p>
+                  {[address.city, address.governorate, address.postalCode]
+                    .filter(Boolean)
+                    .join(", ")}
+                </p>
+                <p>{address.country ?? "Egypt"}</p>
+              </div>
+            </div>
+          </>
+        )}
 
         <div className="border-b border-outline/60 py-5">
           <p className="label-caps mb-3 text-gold">Items</p>
@@ -427,13 +425,15 @@ export default function AdminOrdersClient({
 
         <div className="space-y-3 py-5 text-sm text-on-surface/75">
           <div className="flex justify-between gap-4">
-            <span>Subtotal</span>
+            <span>{order.isOffline ? "Catalog total" : "Subtotal"}</span>
             <span>{currencyFormatter.format(Number(order.subtotal))}</span>
           </div>
-          <div className="flex justify-between gap-4">
-            <span>Discount</span>
-            <span>{currencyFormatter.format(Number(order.discountAmount))}</span>
-          </div>
+          {(!order.isOffline || Number(order.discountAmount) !== 0) && (
+            <div className="flex justify-between gap-4">
+              <span>{order.isOffline ? "Price adjustment" : "Discount"}</span>
+              <span>{currencyFormatter.format(Number(order.discountAmount) * (order.isOffline ? -1 : 1))}</span>
+            </div>
+          )}
           {Number(order.shippingAmount) > 0 ? (
             <div className="flex justify-between gap-4">
               <span>Shipping</span>
@@ -462,11 +462,23 @@ export default function AdminOrdersClient({
     <section className="mx-auto w-full max-w-[1680px] px-gutter py-10 text-parchment sm:py-12 lg:px-8 xl:px-10">
       <header className="mb-12 border-b border-outline/70 pb-6">
         <p className="label-caps mb-3 text-gold">Admin Console</p>
-        <h1 className="font-serif text-[clamp(2.4rem,5vw,4rem)] leading-tight">
-          Order Management
-        </h1>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <h1 className="font-serif text-[clamp(2.4rem,5vw,4rem)] leading-tight">
+            Order Management
+          </h1>
+          {!recordingOfflineSale && (
+            <button type="button" onClick={() => setRecordingOfflineSale(true)}
+              className="label-caps min-h-11 border border-parchment bg-parchment px-4 text-surface-hi hover:border-gold hover:bg-gold">
+              Record offline sale
+            </button>
+          )}
+        </div>
         <div className="mt-6 h-px w-16 bg-gold" />
       </header>
+
+      {recordingOfflineSale && (
+        <OfflineSaleForm locale={locale} onCancel={() => setRecordingOfflineSale(false)} onSaved={onOfflineSaleSaved} />
+      )}
 
       <section
         aria-label="Order status summary"
@@ -476,7 +488,7 @@ export default function AdminOrdersClient({
         <SummaryCard label="Pending" value={currentSummary.pending} tone="gold" />
         <SummaryCard label="Processing" value={currentSummary.processing} />
         <SummaryCard label="Shipped" value={currentSummary.shipped} />
-        <SummaryCard label="Delivered" value={currentSummary.delivered} />
+        <SummaryCard label="Completed" value={currentSummary.delivered} />
       </section>
 
       <section className="mb-10 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
@@ -515,7 +527,7 @@ export default function AdminOrdersClient({
           >
             {statusOptions.map((option) => (
               <option key={option} value={option} className="bg-surface text-parchment">
-                {option === "ALL" ? "All Statuses" : option.toLowerCase().replace("_", " ")}
+                {option === "ALL" ? "All Statuses" : option === "DELIVERED" ? "Completed" : option.toLowerCase().replace("_", " ")}
               </option>
             ))}
           </ValentroSelect>
@@ -547,18 +559,18 @@ export default function AdminOrdersClient({
                         {dateFormatter.format(new Date(order.createdAt))}
                       </p>
                     </div>
-                    <StatusBadge status={order.status} />
+                    <StatusBadge status={order.status} isOffline={order.isOffline} />
                   </div>
-                  <p className="mt-2 text-xs text-gold">{order.paymentMethod === "INSTAPAY" ? order.instapayVerifiedAt ? "InstaPay verified" : order.instapayClaimedAt ? "InstaPay · customer claims paid" : "InstaPay · awaiting transfer" : "Cash on delivery"}</p>
+                  <p className="mt-2 text-xs text-gold">{order.isOffline ? "Offline sale" : order.paymentMethod === "INSTAPAY" ? order.instapayVerifiedAt ? "InstaPay verified" : order.instapayClaimedAt ? "InstaPay · customer claims paid" : "InstaPay · awaiting transfer" : "Cash on delivery"}</p>
 
-                  <div className="mt-4 min-w-0">
+                  {!order.isOffline && <div className="mt-4 min-w-0">
                     <p className="font-semibold text-parchment">
                       {order.customerName}
                     </p>
                     <p className="mt-1 break-all text-xs text-on-surface/65">
                       {order.customerEmail}
                     </p>
-                  </div>
+                  </div>}
 
                   <div className="mt-4 grid grid-cols-[1fr_auto] gap-4 text-sm">
                     <div className="min-w-0">
@@ -621,9 +633,9 @@ export default function AdminOrdersClient({
                         </td>
                         <td className="max-w-[220px] px-3 py-4 xl:px-4">
                           <p className="truncate">{order.customerName}</p>
-                          <p className="mt-1 truncate text-xs text-on-surface/60">
+                          {order.customerEmail && <p className="mt-1 truncate text-xs text-on-surface/60">
                             {order.customerEmail}
-                          </p>
+                          </p>}
                         </td>
                         <td className="max-w-[220px] px-3 py-4 text-on-surface/75 xl:px-4">
                           <p className="truncate">{order.itemsPreview}</p>
@@ -633,8 +645,8 @@ export default function AdminOrdersClient({
                           {currencyFormatter.format(Number(order.total))}
                         </td>
                         <td className="px-3 py-4 xl:px-4">
-                          <StatusBadge status={order.status} />
-                          <p className="mt-2 whitespace-nowrap text-xs text-gold">{order.paymentMethod === "INSTAPAY" ? order.instapayVerifiedAt ? "InstaPay verified" : order.instapayClaimedAt ? "InstaPay · claims paid" : "InstaPay · awaiting" : "Cash on delivery"}</p>
+                          <StatusBadge status={order.status} isOffline={order.isOffline} />
+                          {!order.isOffline && <p className="mt-2 whitespace-nowrap text-xs text-gold">{order.paymentMethod === "INSTAPAY" ? order.instapayVerifiedAt ? "InstaPay verified" : order.instapayClaimedAt ? "InstaPay · claims paid" : "InstaPay · awaiting" : "Cash on delivery"}</p>}
                         </td>
                         <td
                           className={`sticky right-0 z-10 whitespace-nowrap border-l border-outline/35 py-4 pl-4 pr-3 text-right shadow-[-8px_0_16px_-12px_rgba(47,36,27,0.22)] transition-colors ${

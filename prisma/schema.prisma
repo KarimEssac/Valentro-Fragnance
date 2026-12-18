@@ -360,6 +360,7 @@ model Coupon {
 model Order {
   id              String        @id @default(cuid())
   userId          String
+  isOffline       Boolean       @default(false)
   status          OrderStatus   @default(PENDING)
   paymentMethod   PaymentMethod @default(CASH_ON_DELIVERY)
   instapayClaimedAt DateTime?

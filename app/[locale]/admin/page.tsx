@@ -188,6 +188,7 @@ export default async function AdminPage({params}: AdminPageProps) {
         status: true,
         total: true,
         addressSnapshot: true,
+        isOffline: true,
         createdAt: true,
         user: {
           select: {
@@ -393,7 +394,7 @@ export default async function AdminPage({params}: AdminPageProps) {
                 >
                   <div>
                     <p className="font-semibold text-parchment">
-                      {orderContact(order.addressSnapshot, order.user).name}
+                      {order.isOffline ? "Offline sale" : orderContact(order.addressSnapshot, order.user).name}
                     </p>
                     <p className="text-on-surface/65">
                       {dateFormat.format(order.createdAt)}

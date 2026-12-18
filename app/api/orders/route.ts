@@ -422,7 +422,7 @@ export async function POST(request: NextRequest) {
         });
       }
 
-      await reserveOrderStock(tx, orderItems, isInstapay);
+      await reserveOrderStock(tx, orderItems, {temporary: isInstapay});
 
       const discountAmount = selectedDiscount?.discountAmount ?? 0;
       const total = Math.max(0, subtotal - discountAmount) + checkout.shippingAmount;

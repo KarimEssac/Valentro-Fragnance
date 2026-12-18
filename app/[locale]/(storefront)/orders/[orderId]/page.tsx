@@ -112,7 +112,7 @@ export default async function OrderTrackingPage({
     }
   });
 
-  if (!order) {
+  if (!order || order.isOffline) {
     notFound();
   }
 

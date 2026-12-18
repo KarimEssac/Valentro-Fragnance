@@ -79,10 +79,13 @@ function moneyFromCents(cents: number) {
   return (cents / 100).toFixed(2);
 }
 
-export function parseCartPricingItems(value: unknown): CartPricingInput[] {
+export function parseCartPricingItems(
+  value: unknown,
+  {quantityLimit = maxCartItemQuantity, lineLimit = maxCartLines} = {}
+): CartPricingInput[] {
   if (!Array.isArray(value)) throw new Error("Your cart is empty");
   if (value.length < 1) return [];
-  if (value.length > maxCartLines) throw new Error("Too many cart items");
+  if (value.length > lineLimit) throw new Error("Too many cart items");
 
   const quantities = new Map<string, number>();
 
@@ -94,7 +97,7 @@ export function parseCartPricingItems(value: unknown): CartPricingInput[] {
     const item = valueItem as CartPricingRequestItem;
     const quantity = Number(item.quantity);
 
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > maxCartItemQuantity) {
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > quantityLimit) {
       throw new Error("Cart item is invalid");
     }
 
@@ -106,7 +109,7 @@ export function parseCartPricingItems(value: unknown): CartPricingInput[] {
 
       const key = `collection:${collectionId}`;
       const combinedQuantity = (quantities.get(key) ?? 0) + quantity;
-      if (combinedQuantity > maxCartItemQuantity) throw new Error("Cart item quantity is invalid");
+      if (combinedQuantity > quantityLimit) throw new Error("Cart item quantity is invalid");
       quantities.set(key, combinedQuantity);
       continue;
     }
@@ -117,7 +120,7 @@ export function parseCartPricingItems(value: unknown): CartPricingInput[] {
     }
 
     const combinedQuantity = (quantities.get(variantId) ?? 0) + quantity;
-    if (combinedQuantity > maxCartItemQuantity) throw new Error("Cart item quantity is invalid");
+    if (combinedQuantity > quantityLimit) throw new Error("Cart item quantity is invalid");
     quantities.set(variantId, combinedQuantity);
   }
 
@@ -131,7 +134,7 @@ export function parseCartPricingItems(value: unknown): CartPricingInput[] {
 export async function calculateCartPricing(
   client: CartPricingClient,
   inputs: CartPricingInput[],
-  options: {now?: Date; requireAll?: boolean} = {}
+  options: {now?: Date; requireAll?: boolean; includeUnpublished?: boolean} = {}
 ): Promise<ServerCartPricingQuote> {
   if (inputs.length === 0) {
     return {
@@ -156,7 +159,7 @@ export async function calculateCartPricing(
   const variants = await client.fragranceVariant.findMany({
     where: {
       id: {in: Array.from(variantQuantities.keys())},
-      fragrance: {isPublished: true}
+      ...(options.includeUnpublished ? {} : {fragrance: {isPublished: true}})
     },
     select: {
       id: true,
@@ -182,8 +185,10 @@ export async function calculateCartPricing(
     where: {
       id: {in: Array.from(collectionQuantities.keys())},
       isOffer: true,
-      isPublished: true,
-      fragrances: {none: {fragrance: {isPublished: false}}}
+      ...(options.includeUnpublished ? {} : {
+        isPublished: true,
+        fragrances: {none: {fragrance: {isPublished: false}}}
+      })
     },
     select: {
       id: true,

@@ -44,6 +44,10 @@ export async function PATCH(request: NextRequest, {params}: AdminOrderRouteProps
         throw new OrderRuleError("Order not found");
       }
 
+      if (previous.isOffline && !deleting && !cancelling) {
+        throw new OrderRuleError("An offline sale is already complete. Cancel it to reverse the sale.");
+      }
+
       const wasCancelled = previous.status === OrderStatus.CANCELLED;
       if (wasCancelled && !deleting && !cancelling) {
         throw new OrderRuleError("Cancelled orders cannot be changed");

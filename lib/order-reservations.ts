@@ -34,7 +34,11 @@ function inventoryQuantities(items: InventoryItem[]) {
   return [...variants].sort(([left], [right]) => left.localeCompare(right));
 }
 
-export async function reserveOrderStock(tx: Prisma.TransactionClient, items: InventoryItem[], temporary = false) {
+export async function reserveOrderStock(
+  tx: Prisma.TransactionClient,
+  items: InventoryItem[],
+  {temporary = false, includeUnpublished = false} = {}
+) {
   const quantities = inventoryQuantities(items);
   if (temporary && quantities.reduce((sum, [, quantity]) => sum + quantity, 0) > 6) {
     throw new OrderRuleError("For an order of this size, choose cash on delivery or contact Valentro.");
@@ -60,7 +64,7 @@ export async function reserveOrderStock(tx: Prisma.TransactionClient, items: Inv
     }
 
     const result = await tx.fragranceVariant.updateMany({
-      where: {id, stock: {gte: quantity}, fragrance: {isPublished: true}},
+      where: {id, stock: {gte: quantity}, ...(includeUnpublished ? {} : {fragrance: {isPublished: true}})},
       data: {stock: {decrement: quantity}}
     });
     if (!result.count) throw new OrderRuleError("Some items are no longer available in the requested quantities.");
