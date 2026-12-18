@@ -1,5 +1,4 @@
 import AdminOrdersClient from "@/components/admin/AdminOrdersClient";
-import CancelPendingOrders from "@/components/admin/CancelPendingOrders";
 import type {AdminOrderRow} from "@/components/admin/AdminOrdersClient";
 import {orderContact} from "@/lib/order-contact";
 import {prisma} from "@/lib/prisma";
@@ -85,10 +84,5 @@ export default async function AdminOrdersPage({params}: AdminOrdersPageProps) {
     };
   });
 
-  return (
-    <>
-      <CancelPendingOrders orders={rows.map(({id, shortId, status}) => ({id, shortId, status}))} />
-      <AdminOrdersClient locale={locale} orders={rows} />
-    </>
-  );
+  return <AdminOrdersClient locale={locale} orders={rows} />;
 }

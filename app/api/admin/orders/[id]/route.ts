@@ -24,13 +24,12 @@ export async function PATCH(request: NextRequest, {params}: AdminOrderRouteProps
   const status = typeof body?.status === "string" ? body.status : "";
   const reason = typeof body?.reason === "string" ? body.reason.trim() : "";
   const deleting = action === "delete";
-  const pendingOnly = action === "cancelPending";
-  const cancelling = pendingOnly || (action === "status" && status === OrderStatus.CANCELLED);
+  const cancelling = action === "status" && status === OrderStatus.CANCELLED;
 
   if (action === "status" && !validStatuses.has(status)) {
     return NextResponse.json({message: "Invalid order status"}, {status: 400});
   }
-  if (!["status", "verifyInstapay", "convertToCash", "delete", "cancelPending"].includes(action)) {
+  if (!["status", "verifyInstapay", "convertToCash", "delete"].includes(action)) {
     return NextResponse.json({message: "Invalid order action"}, {status: 400});
   }
   if (action === "convertToCash" && (reason.length < 5 || reason.length > 300)) {
@@ -45,9 +44,6 @@ export async function PATCH(request: NextRequest, {params}: AdminOrderRouteProps
         throw new OrderRuleError("Order not found");
       }
 
-      if (pendingOnly && (previous.status !== OrderStatus.PENDING || previous.instapayVerifiedAt)) {
-        throw new OrderRuleError("The order is no longer pending without a verified payment.");
-      }
       const wasCancelled = previous.status === OrderStatus.CANCELLED;
       if (wasCancelled && !deleting && !cancelling) {
         throw new OrderRuleError("Cancelled orders cannot be changed");
