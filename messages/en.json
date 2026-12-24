@@ -7,6 +7,13 @@
     "aboutTitle": "About Valentro Fragrance | Our Story",
     "aboutDescription": "Meet the people behind Valentro Fragrance and discover how the Egyptian perfume house began."
   },
+  "notFound": {
+    "label": "Error 404 — Note not found",
+    "title": "Even the rarest notes eventually fade.",
+    "description": "The page you are seeking has dissipated into the air—or perhaps it was never bottled. Allow us to guide you back to our curated collection.",
+    "returnHome": "Return to the atelier",
+    "exploreFragrances": "Explore fragrances"
+  },
   "nav": {
     "collections": "Home",
     "fragrances": "Fragrances",
