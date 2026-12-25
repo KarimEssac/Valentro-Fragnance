@@ -300,6 +300,7 @@ model FragranceVariant {
   fragranceId     String
   sizeML          Int
   price           Decimal          @db.Decimal(10, 2)
+  unitCost        Decimal?         @db.Decimal(10, 2)
   compareAtPrice  Decimal?         @db.Decimal(10, 2)
   stock           Int              @default(0)
   sku             String           @unique
@@ -405,6 +406,7 @@ model OrderItem {
   reservedVariantIds String[] @default([])
   unitPrice       Decimal           @db.Decimal(10, 2)
   totalPrice      Decimal           @db.Decimal(10, 2)
+  discountedTotal Decimal?          @db.Decimal(10, 2)
   order           Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
   variant         FragranceVariant? @relation(fields: [variantId], references: [id], onDelete: Restrict)
   collection      Collection?       @relation(fields: [collectionId], references: [id], onDelete: Restrict)

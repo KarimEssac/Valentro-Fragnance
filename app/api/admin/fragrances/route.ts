@@ -1,9 +1,10 @@
 import {NextResponse} from "next/server";
 import type {NextRequest} from "next/server";
-import {revalidateTag} from "next/cache";
+import {revalidatePath, revalidateTag} from "next/cache";
 import {FragranceNote, Gender, ScentProfile, Sillage} from "@prisma/client";
 
 import {isAdminRequest} from "@/lib/admin-auth";
+import {parseUnitCost} from "@/lib/unit-cost";
 import {
   avoidanceVerbs,
   parseFinderRule,
@@ -195,6 +196,7 @@ function variantsFrom(form: FormData, slug: string) {
     return {
       sizeML,
       price: price.toFixed(2),
+      unitCost: parseUnitCost(record.unitCost, sizeML),
       stock,
       sku: skuFrom(slug, sizeML)
     };
@@ -333,6 +335,8 @@ export async function POST(request: NextRequest) {
       });
     });
 
+    revalidatePath("/[locale]/admin", "page");
+    revalidatePath("/[locale]/admin/inventory", "page");
     revalidateTag(STOREFRONT_FRAGRANCES_TAG, {expire: 0});
     return NextResponse.json({message: "Product created"}, {status: 201});
   } catch (error) {

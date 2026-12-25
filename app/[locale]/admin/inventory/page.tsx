@@ -1,5 +1,6 @@
 import AdminInventoryClient from "@/components/admin/AdminInventoryClient";
 import type {InventoryProduct} from "@/components/admin/AdminInventoryClient";
+import {requireAdminSession} from "@/lib/admin-session";
 import {prisma} from "@/lib/prisma";
 
 type AdminInventoryPageProps = {
@@ -12,6 +13,7 @@ export default async function AdminInventoryPage({
   params
 }: AdminInventoryPageProps) {
   const {locale} = await params;
+  await requireAdminSession(locale);
   const fragrances = await prisma.fragrance.findMany({
     orderBy: [{position: "asc"}, {createdAt: "desc"}],
     include: {
@@ -99,6 +101,7 @@ export default async function AdminInventoryPage({
         sku: variant.sku,
         sizeML: variant.sizeML,
         price: variant.price.toString(),
+        unitCost: variant.unitCost?.toString() ?? null,
         stock: variant.stock
       })),
       ingredients: fragrance.ingredients,

@@ -418,7 +418,8 @@ export async function POST(request: NextRequest) {
           quantity,
           reservedVariantIds: line.inventoryVariantIds,
           unitPrice: new Prisma.Decimal(line.originalPrice),
-          totalPrice: new Prisma.Decimal(line.originalLineTotal)
+          totalPrice: new Prisma.Decimal(line.originalLineTotal),
+          discountedTotal: selectedDiscount?.source === "PRODUCT" ? new Prisma.Decimal(line.lineTotal) : null
         });
       }
 

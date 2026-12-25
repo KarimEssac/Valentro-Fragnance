@@ -306,7 +306,10 @@ const getCachedFragranceDetail = unstable_cache(
         discountStartsAt: true,
         discountExpiresAt: true,
         images: {orderBy: [{isPrimary: "desc"}, {position: "asc"}]},
-        variants: {orderBy: [{sizeML: "asc"}]},
+        variants: {
+          orderBy: [{sizeML: "asc"}],
+          select: {id: true, sizeML: true, price: true, compareAtPrice: true, stock: true, sku: true}
+        },
         ingredients: {orderBy: [{note: "asc"}, {nameEn: "asc"}]},
         reviews: {
           where: {isPublished: true},

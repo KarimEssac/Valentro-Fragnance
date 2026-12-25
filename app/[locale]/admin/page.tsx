@@ -2,10 +2,14 @@ import Link from "next/link";
 import {getTranslations} from "next-intl/server";
 import type {Prisma} from "@prisma/client";
 
+import AdminProfitability from "@/components/admin/AdminProfitability";
+import {getProfitability} from "@/lib/admin-profitability";
 import {orderContact} from "@/lib/order-contact";
+import {requireAdminSession} from "@/lib/admin-session";
 import {prisma} from "@/lib/prisma";
 
 type AdminPageProps = {
+  searchParams: Promise<{costPeriod?: string}>;
   params: Promise<{
     locale: string;
   }>;
@@ -94,17 +98,20 @@ function StatCard({
   );
 }
 
-export default async function AdminPage({params}: AdminPageProps) {
+export default async function AdminPage({params, searchParams}: AdminPageProps) {
+  const allTime = (await searchParams).costPeriod === "all";
   const {locale} = await params;
+  await requireAdminSession(locale);
   const t = await getTranslations({locale, namespace: "admin"});
   const now = new Date();
-  const currentPeriodStart = startOfDay(new Date(now));
-  currentPeriodStart.setDate(currentPeriodStart.getDate() - 30);
-  const previousPeriodStart = startOfDay(new Date(now));
-  previousPeriodStart.setDate(previousPeriodStart.getDate() - 60);
+  // Include today in the 30 calendar days shown throughout the dashboard.
+  const currentPeriodStart = startOfDay(now);
+  currentPeriodStart.setDate(currentPeriodStart.getDate() - 29);
+  const previousPeriodStart = new Date(currentPeriodStart);
+  previousPeriodStart.setDate(previousPeriodStart.getDate() - 30);
   const chartStart = monthStart(addMonths(now, -5));
 
-  const [summaryRows, lowStockVariants, recentOrders, monthlyRevenue] =
+  const [summaryRows, lowStockVariants, recentOrders, monthlyRevenue, profitability] =
     await Promise.all([
     prisma.$queryRaw<DashboardSummary[]>`
       SELECT
@@ -207,7 +214,8 @@ export default async function AdminPage({params}: AdminPageProps) {
         AND "createdAt" >= ${chartStart}
       GROUP BY date_trunc('month', "createdAt")
       ORDER BY "month" ASC
-    `
+    `,
+    getProfitability(allTime ? null : currentPeriodStart)
   ]);
 
   const summary = summaryRows[0];
@@ -301,6 +309,8 @@ export default async function AdminPage({params}: AdminPageProps) {
           detail="variants at 5 units or less"
         />
       </section>
+
+      <AdminProfitability locale={locale} allTime={allTime} summary={profitability} />
 
       <section className="grid gap-6 xl:grid-cols-[1.45fr_0.85fr]">
         <div className="border border-outline/60 bg-surface/70 p-6">

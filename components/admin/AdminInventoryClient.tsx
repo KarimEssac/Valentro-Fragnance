@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import {useRouter} from "next/navigation";
+import {useTranslations} from "next-intl";
 import {useEffect, useMemo, useState} from "react";
 
 import Modal from "@/components/ui/Modal";
@@ -54,7 +55,7 @@ export type InventoryProduct = {
     isPrimary: boolean;
   }[];
   collections: string[];
-  variants: {id: string; sku: string; sizeML: number; price: string; stock: number}[];
+  variants: {id: string; sku: string; sizeML: number; price: string; unitCost: string | null; stock: number}[];
   ingredients: {nameEn: string; note: string; category: string}[];
   avoidIf: string[];
   seasons: string[];
@@ -74,6 +75,7 @@ type VariantDraft = {
   id?: string;
   sizeML: string;
   price: string;
+  unitCost: string;
   stock: string;
 };
 
@@ -209,6 +211,9 @@ function localDateTimeToIso(value: string) {
 
 export default function AdminInventoryClient({locale, products}: Props) {
   const router = useRouter();
+  const costs = useTranslations("admin.costs");
+  const [missingCostsOnly, setMissingCostsOnly] = useState(false);
+  const [costProduct, setCostProduct] = useState<InventoryProduct | null>(null);
   const isArabic = locale === "ar";
   const [currentTime, setCurrentTime] = useState(() => Date.now());
   const [query, setQuery] = useState("");
@@ -233,7 +238,7 @@ export default function AdminInventoryClient({locale, products}: Props) {
   const [selectedIngredients, setSelectedIngredients] = useState<IngredientEntry[]>([]);
   const [selectedAvoidIf, setSelectedAvoidIf] = useState<string[]>([]);
   const [createVariants, setCreateVariants] = useState<VariantDraft[]>([
-    {sizeML: "50", price: "", stock: "0"}
+    {sizeML: "50", price: "", unitCost: "", stock: "0"}
   ]);
   const currency = useMemo(() => new Intl.NumberFormat(locale, {style: "currency", currency: "EGP", maximumFractionDigits: 0}), [locale]);
   const dateTime = useMemo(
@@ -254,14 +259,15 @@ export default function AdminInventoryClient({locale, products}: Props) {
 
   const filteredProducts = useMemo(() => {
     const normalized = query.trim().toLowerCase();
-    if (!normalized) return products;
-    return products.filter((product) =>
-      [product.slug, product.nameEn, product.nameAr, product.gender, product.scentProfile, ...product.collections, ...product.variants.map((variant) => variant.sku)]
+    return products.filter((product) => {
+      if (missingCostsOnly && !product.variants.some((variant) => variant.unitCost === null)) return false;
+      if (!normalized) return true;
+      return [product.slug, product.nameEn, product.nameAr, product.gender, product.scentProfile, ...product.collections, ...product.variants.map((variant) => variant.sku)]
         .join(" ")
         .toLowerCase()
-        .includes(normalized)
-    );
-  }, [products, query]);
+        .includes(normalized);
+    });
+  }, [products, query, missingCostsOnly]);
 
   const ingredientSuggestions = useMemo(() => {
     const byName = new Map<string, IngredientEntry>();
@@ -308,7 +314,7 @@ export default function AdminInventoryClient({locale, products}: Props) {
     setSelectedSeasons([]);
     setSelectedIngredients([]);
     setSelectedAvoidIf([]);
-    setCreateVariants([{sizeML: "50", price: "", stock: "0"}]);
+    setCreateVariants([{sizeML: "50", price: "", unitCost: "", stock: "0"}]);
     setStatus("");
     setAddOpen(true);
   }
@@ -538,6 +544,15 @@ export default function AdminInventoryClient({locale, products}: Props) {
         </p>
       ) : null}
 
+      <label className="mb-4 flex w-fit cursor-pointer items-center gap-2 text-sm text-on-surface/80">
+        <input
+          type="checkbox"
+          className="h-4 w-4 accent-gold"
+          checked={missingCostsOnly}
+          onChange={(event) => setMissingCostsOnly(event.target.checked)}
+        />
+        {costs("missingOnly")}
+      </label>
       <section className="border border-outline/55 bg-surface/70">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1240px] border-collapse text-left">
@@ -553,6 +568,7 @@ export default function AdminInventoryClient({locale, products}: Props) {
                 const name = isArabic ? product.nameAr : product.nameEn;
                 const minPrice = product.minPrice ? Number(product.minPrice) : null;
                 const maxPrice = product.maxPrice ? Number(product.maxPrice) : null;
+                const costedSizes = product.variants.filter((variant) => variant.unitCost !== null).length;
                 const stockPercent = Math.min((product.totalStock / 50) * 100, 100);
                 const currentDiscountStatus = discountStatus(product, currentTime);
                 const discountValueLabel = product.discountType === "PERCENTAGE"
@@ -596,6 +612,13 @@ export default function AdminInventoryClient({locale, products}: Props) {
                     </td>
                     <td className="p-5 text-sm">
                       {minPrice ? maxPrice && maxPrice !== minPrice ? `${currency.format(minPrice)} - ${currency.format(maxPrice)}` : currency.format(minPrice) : "No price"}
+                      <button
+                        type="button"
+                        onClick={() => setCostProduct(product)}
+                        className="mt-2 block text-start text-xs text-gold underline underline-offset-4 hover:text-parchment"
+                      >
+                        {costs("editCosts", {known: costedSizes, total: product.variants.length})}
+                      </button>
                     </td>
                     <td className="p-5">
                       <div className="min-w-40">
@@ -645,6 +668,19 @@ export default function AdminInventoryClient({locale, products}: Props) {
         </div>
         {filteredProducts.length === 0 ? <p className="px-6 py-10 text-center text-sm text-on-surface/70">No inventory matches the current search.</p> : null}
       </section>
+
+      {costProduct && (
+        <CostEditor
+          product={costProduct}
+          name={isArabic ? costProduct.nameAr : costProduct.nameEn}
+          onClose={() => setCostProduct(null)}
+          onSaved={() => {
+            setCostProduct(null);
+            setInventoryStatus(costs("saved"));
+            router.refresh();
+          }}
+        />
+      )}
 
       <Modal
         isOpen={Boolean(discountProduct)}
@@ -860,7 +896,7 @@ export default function AdminInventoryClient({locale, products}: Props) {
                 onAdd={() =>
                   setCreateVariants((variants) => [
                     ...variants,
-                    {sizeML: "", price: "", stock: "0"}
+                    {sizeML: "", price: "", unitCost: "", stock: "0"}
                   ])
                 }
                 onRemove={(index) =>
@@ -929,6 +965,88 @@ export default function AdminInventoryClient({locale, products}: Props) {
   );
 }
 
+function UnitCostField({label, value, onChange}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <Field label={label}>
+      <input
+        type="number"
+        inputMode="decimal"
+        min="0"
+        max="99999999.99"
+        step="0.01"
+        placeholder="—"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className={inputClass()}
+      />
+    </Field>
+  );
+}
+
+function CostEditor({product, name, onClose, onSaved}: {
+  product: InventoryProduct;
+  name: string;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const t = useTranslations("admin.costs");
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(false);
+  const changed = product.variants.filter(({id, unitCost}) =>
+    values[id] !== undefined && values[id] !== (unitCost ?? "")
+  );
+
+  async function save(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!changed.length || saving) return;
+    setSaving(true);
+    setError(false);
+    try {
+      const response = await fetch(`/api/admin/fragrances/${product.id}`, {
+        method: "PATCH",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({costs: Object.fromEntries(changed.map(({id}) => [id, values[id]]))})
+      });
+      if (!response.ok) throw new Error();
+      onSaved();
+    } catch {
+      setError(true);
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Modal isOpen title={name} onClose={() => { if (!saving) onClose(); }}>
+      <form onSubmit={save} className="space-y-5">
+        <p className="text-sm leading-6 text-on-surface/75">{t("hint")}</p>
+        <fieldset disabled={saving} className="grid max-h-[40vh] gap-5 overflow-y-auto sm:grid-cols-2">
+          {product.variants.map(({id, sizeML, unitCost}) => (
+            <UnitCostField
+              key={id}
+              label={`${sizeML} ML · ${t("unitCost")}`}
+              value={values[id] ?? unitCost ?? ""}
+              onChange={(value) => setValues((current) => ({...current, [id]: value}))}
+            />
+          ))}
+        </fieldset>
+        {error && <p role="alert" className="text-sm text-red-700">{t("error")}</p>}
+        <button
+          type="submit"
+          disabled={saving || !changed.length}
+          className="label-caps min-h-11 w-full bg-gold px-4 text-surface-hi disabled:opacity-50"
+        >
+          {saving ? t("saving") : t("save")}
+        </button>
+      </form>
+    </Modal>
+  );
+}
+
 function VariantEditor({
   variants,
   onChange,
@@ -940,6 +1058,7 @@ function VariantEditor({
   onAdd: () => void;
   onRemove: (index: number) => void;
 }) {
+  const costs = useTranslations("admin.costs");
   return (
     <div>
       <div className="mb-3 flex items-center justify-between gap-4">
@@ -952,9 +1071,10 @@ function VariantEditor({
           Add Size
         </button>
       </div>
+      <p className="mb-4 text-sm leading-6 text-on-surface/70">{costs("hint")}</p>
       <div className="space-y-3">
         {variants.map((variant, index) => (
-          <div key={`${variant.id ?? "new"}-${index}`} className="grid gap-3 border border-outline/45 bg-surface/60 p-4 sm:grid-cols-[1fr_1fr_1fr_auto]">
+          <div key={`${variant.id ?? "new"}-${index}`} className="grid grid-cols-2 items-end gap-3 border border-outline/45 bg-surface/60 p-4 sm:grid-cols-[1fr_1fr_1.35fr_1fr_auto] [&>label]:min-w-0">
             <Field label="Size ML">
               <input
                 type="number"
@@ -976,6 +1096,11 @@ function VariantEditor({
                 className={inputClass()}
               />
             </Field>
+            <UnitCostField
+              label={costs("unitCost")}
+              value={variant.unitCost}
+              onChange={(value) => onChange(index, "unitCost", value)}
+            />
             <Field label="Stock">
               <input
                 type="number"
@@ -1043,9 +1168,10 @@ function EditProductForm({
           id: variant.id,
           sizeML: variant.sizeML.toString(),
           price: variant.price,
+          unitCost: variant.unitCost ?? "",
           stock: variant.stock.toString()
         }))
-      : [{sizeML: "50", price: "", stock: "0"}]
+      : [{sizeML: "50", price: "", unitCost: "", stock: "0"}]
   );
 
   function updateVariant(index: number, key: keyof VariantDraft, value: string) {
@@ -1202,7 +1328,7 @@ function EditProductForm({
       <VariantEditor
         variants={variants}
         onChange={updateVariant}
-        onAdd={() => setVariants((items) => [...items, {sizeML: "", price: "", stock: "0"}])}
+        onAdd={() => setVariants((items) => [...items, {sizeML: "", price: "", unitCost: "", stock: "0"}])}
         onRemove={(index) =>
           setVariants((items) =>
             items.length === 1 ? items : items.filter((_, itemIndex) => itemIndex !== index)

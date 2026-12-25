@@ -1,9 +1,10 @@
 import {after, NextResponse} from "next/server";
 import type {NextRequest} from "next/server";
-import {revalidateTag} from "next/cache";
+import {revalidatePath, revalidateTag} from "next/cache";
 import {FragranceNote, Gender, ScentProfile, Sillage} from "@prisma/client";
 
 import {isAdminRequest} from "@/lib/admin-auth";
+import {parseUnitCost} from "@/lib/unit-cost";
 import {deleteCloudinaryImageByUrl} from "@/lib/cloudinary";
 import {
   avoidanceVerbs,
@@ -38,6 +39,7 @@ type VariantInput = {
   id?: string;
   sizeML: number;
   price: string;
+  unitCost?: string | null;
   stock: number;
 };
 
@@ -213,6 +215,7 @@ function variantInputs(data: Record<string, unknown>): VariantInput[] {
       id,
       sizeML,
       price: price.toFixed(2),
+      unitCost: parseUnitCost(record.unitCost, sizeML),
       stock
     };
   });
@@ -278,6 +281,46 @@ async function requestData(request: NextRequest) {
     files: [],
     referenceFile: null
   };
+}
+
+// A cost-only edit must never write an old stock count back over a concurrent sale.
+export async function PATCH(request: NextRequest, context: RouteContext) {
+  if (!(await isAdminRequest(request))) {
+    return NextResponse.json({message: "Unauthorized"}, {status: 401});
+  }
+
+  const {id} = await context.params;
+  const body = await request.json().catch(() => null);
+  const changes: unknown = body?.costs;
+  if (!changes || typeof changes !== "object" || Array.isArray(changes)) {
+    return NextResponse.json({message: "Invalid costs"}, {status: 400});
+  }
+
+  const entries = Object.entries(changes);
+  const variants = await prisma.fragranceVariant.findMany({
+    where: {fragranceId: id},
+    select: {id: true, sizeML: true}
+  });
+  const sizes = new Map(variants.map((variant) => [variant.id, variant.sizeML]));
+  if (!entries.length || entries.some(([variantId]) => !sizes.has(variantId))) {
+    return NextResponse.json({message: "Refresh the product sizes and try again."}, {status: 409});
+  }
+
+  try {
+    await prisma.$transaction(entries.map(([variantId, value]) =>
+      prisma.fragranceVariant.update({
+        where: {id: variantId, fragranceId: id},
+        data: {unitCost: parseUnitCost(value, sizes.get(variantId)!)},
+        select: {id: true}
+      })
+    ));
+  } catch {
+    return NextResponse.json({message: "Unable to save costs. Check the amounts and sizes."}, {status: 400});
+  }
+
+  revalidatePath("/[locale]/admin", "page");
+  revalidatePath("/[locale]/admin/inventory", "page");
+  return NextResponse.json({message: "Costs saved."});
 }
 
 export async function PUT(request: NextRequest, context: RouteContext) {
@@ -424,6 +467,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
             data: {
               sizeML: variant.sizeML,
               price: variant.price,
+              unitCost: variant.unitCost,
               stock: variant.stock
             }
           });
@@ -433,6 +477,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
               fragranceId: id,
               sizeML: variant.sizeML,
               price: variant.price,
+              unitCost: variant.unitCost,
               stock: variant.stock,
               sku: skuFrom(slug, variant.sizeML)
             }
@@ -584,6 +629,8 @@ export async function PUT(request: NextRequest, context: RouteContext) {
       });
     }
 
+    revalidatePath("/[locale]/admin", "page");
+    revalidatePath("/[locale]/admin/inventory", "page");
     revalidateTag(STOREFRONT_FRAGRANCES_TAG, {expire: 0});
     revalidateTag(STOREFRONT_TESTIMONIALS_TAG, {expire: 0});
     return NextResponse.json({
@@ -696,6 +743,8 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
       });
     }
 
+    revalidatePath("/[locale]/admin", "page");
+    revalidatePath("/[locale]/admin/inventory", "page");
     revalidateTag(STOREFRONT_FRAGRANCES_TAG, {expire: 0});
     revalidateTag(STOREFRONT_TESTIMONIALS_TAG, {expire: 0});
     return NextResponse.json({message: "Product deleted"});

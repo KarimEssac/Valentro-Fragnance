@@ -1,9 +1,8 @@
-import {notFound, redirect} from "next/navigation";
 import {getTranslations} from "next-intl/server";
 import type {ReactNode} from "react";
 
 import AdminLayoutClient from "@/components/admin/AdminLayoutClient";
-import {getSessionIdentity} from "@/lib/admin-session";
+import {requireAdminSession} from "@/lib/admin-session";
 
 type AdminLayoutProps = {
   children: ReactNode;
@@ -17,15 +16,7 @@ export default async function AdminLayout({
   params
 }: AdminLayoutProps) {
   const {locale} = await params;
-  const admin = await getSessionIdentity();
-
-  if (!admin?.id) {
-    redirect(`/${locale}/login?callbackUrl=/${locale}/admin`);
-  }
-
-  if (admin.role !== "ADMIN") {
-    notFound();
-  }
+  await requireAdminSession(locale);
 
   const t = await getTranslations({locale, namespace: "admin"});
   const links = [

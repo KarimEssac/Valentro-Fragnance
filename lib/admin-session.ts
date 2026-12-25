@@ -1,6 +1,8 @@
 import "server-only";
 
 import {cookies} from "next/headers";
+import {notFound, redirect} from "next/navigation";
+import {cache} from "react";
 import {decode} from "next-auth/jwt";
 
 import {prisma} from "@/lib/prisma";
@@ -10,7 +12,7 @@ type SessionIdentity = {
   role: string;
 };
 
-export async function getSessionIdentity(): Promise<SessionIdentity | null> {
+async function getSessionIdentity(): Promise<SessionIdentity | null> {
   const secret = process.env.NEXTAUTH_SECRET ?? process.env.AUTH_SECRET;
   if (!secret) return null;
 
@@ -32,3 +34,17 @@ export async function getSessionIdentity(): Promise<SessionIdentity | null> {
     return null;
   }
 }
+
+// Check the current database role before loading sensitive page data, even on
+// navigations that reuse the admin layout. Share the lookup within this request.
+export const requireAdminSession = cache(async (locale: string) => {
+  const admin = await getSessionIdentity();
+
+  if (!admin?.id) {
+    redirect(`/${locale}/login?callbackUrl=/${locale}/admin`);
+  }
+
+  if (admin.role !== "ADMIN") {
+    notFound();
+  }
+});
