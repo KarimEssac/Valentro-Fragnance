@@ -1,5 +1,5 @@
 import type {NextRequest} from "next/server";
-import {NextResponse} from "next/server";
+import {after, NextResponse} from "next/server";
 import {revalidateTag} from "next/cache";
 import {Prisma, PaymentMethod} from "@prisma/client";
 import {getServerSession} from "next-auth";
@@ -499,13 +499,15 @@ export async function POST(request: NextRequest) {
     revalidateTag(STOREFRONT_FRAGRANCES_TAG, {expire: 0});
     console.info("Checkout received", {orderId: order.id, paymentMethod: checkout.paymentMethod});
 
-    try {
-      await sendOrderPlacedEmails(order.id, claimToken);
-    } catch (error) {
-      console.error("Order was received, but email preparation failed", {
-        orderId: order.id, type: error instanceof Error ? error.name : "unknown"
-      });
-    }
+    after(async () => {
+      try {
+        await sendOrderPlacedEmails(order.id, claimToken);
+      } catch (error) {
+        console.error("Order was received, but email preparation failed", {
+          orderId: order.id, type: error instanceof Error ? error.name : "unknown"
+        });
+      }
+    });
 
     return orderResponse(order, claimToken);
   } catch (error) {

@@ -27,7 +27,6 @@ import {prisma} from "@/lib/prisma";
 type DiscountRequest = {
   csrfToken?: unknown;
   items?: unknown;
-  email?: unknown;
   couponCode?: unknown;
 };
 

@@ -19,7 +19,7 @@ type AdminEmailTemplatesPageProps = {
 const previewOrder: OrderEmailOrder = {
   id: "cmailpreview2026order",
   status: "PENDING",
-  paymentMethod: "INSTAPAY",
+  paymentMethod: "CASH_ON_DELIVERY",
   subtotal: "2600",
   discountAmount: "150",
   shippingAmount: "105",

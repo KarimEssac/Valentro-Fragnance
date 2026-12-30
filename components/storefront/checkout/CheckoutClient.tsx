@@ -120,7 +120,7 @@ function Field({
         autoComplete={autoComplete}
         inputMode={inputMode}
         onChange={(event) => onChange(event.target.value)}
-        className="mt-1.5 h-10 w-full border-0 border-b border-outline bg-surface-hi px-3 text-sm text-parchment outline-none transition-colors placeholder:text-on-surface/45 focus:border-gold"
+        className="mt-1.5 h-10 w-full border-0 border-b border-outline bg-surface-hi px-3 text-[16px] lg:text-sm text-parchment outline-none transition-colors placeholder:text-on-surface/45 focus:border-gold"
       />
     </label>
   );
@@ -138,7 +138,6 @@ export default function CheckoutClient() {
   const [reservationExpiresAt, setReservationExpiresAt] = useState<string | null>(null);
   const requestId = useRef<string | null>(null);
   const submitting = useRef(false);
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [status, setStatus] = useState("");
   const [missingFields, setMissingFields] = useState<MissingField[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -177,9 +176,6 @@ export default function CheckoutClient() {
         user?: {email?: string; name?: string};
       };
 
-      if (sessionData.user?.email) {
-        setIsLoggedIn(true);
-      }
       setCsrfToken(csrfData.token ?? "");
       setTurnstileSiteKey(csrfData.turnstileSiteKey ?? null);
       setForm((current) => ({
@@ -225,7 +221,6 @@ export default function CheckoutClient() {
 
   useEffect(() => {
     const controller = new AbortController();
-    const normalizedEmail = form.email.trim().toLowerCase();
 
     if (cartRefreshing || !csrfToken || pricingRequestItems === "[]") {
       return () => controller.abort();
@@ -248,7 +243,6 @@ export default function CheckoutClient() {
               collectionId?: string;
               quantity: number;
             }[],
-            email: normalizedEmail,
             couponCode: appliedCouponCode
           }),
           signal: controller.signal
@@ -314,7 +308,7 @@ export default function CheckoutClient() {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [appliedCouponCode, cartRefreshing, csrfToken, discountRequestVersion, form.email, pricingRequestItems]);
+  }, [appliedCouponCode, cartRefreshing, csrfToken, discountRequestVersion, pricingRequestItems]);
 
   function applyCoupon() {
     const code = couponInput.trim().toUpperCase();
@@ -364,12 +358,6 @@ export default function CheckoutClient() {
                 );
 
     setForm((current) => ({...current, [field]: cleaned}));
-    if (field === "email") {
-      setCheckoutDiscount(null);
-      setDiscountMessageIsError(false);
-      setDiscountMessage("");
-      setDiscountLoading(false);
-    }
     setMissingFields((current) =>
       current.filter((item) => item.field !== field)
     );
@@ -559,19 +547,9 @@ export default function CheckoutClient() {
           </div>
 
           <section className="space-y-4">
-            <div className="flex items-end justify-between gap-4">
-              <h1 className="font-serif text-4xl leading-tight sm:text-5xl">
-                Checkout
-              </h1>
-              {!isLoggedIn && (
-                <Link
-                  href={`/${locale}/login?callbackUrl=/${locale}/checkout`}
-                  className="label-caps border-b border-outline pb-1 text-on-surface/75 hover:border-gold hover:text-gold"
-                >
-                  Log in
-                </Link>
-              )}
-            </div>
+            <h1 className="font-serif text-4xl leading-tight sm:text-5xl">
+              Checkout
+            </h1>
             <Field
               id="checkout-email"
               label="Email Address"
@@ -582,6 +560,11 @@ export default function CheckoutClient() {
               maxLength={120}
               onChange={(value) => updateField("email", value)}
             />
+            <p className="text-sm text-on-surface/75">
+              {locale === "ar"
+                ? "سنرسل إيصال الطلب وتحديث الشحن إلى هذا البريد الإلكتروني. يمكنك إتمام الطلب دون تسجيل الدخول."
+                : "We’ll send your receipt and shipping update here. You can order without signing in."}
+            </p>
           </section>
 
           <section className="space-y-4">
@@ -594,7 +577,7 @@ export default function CheckoutClient() {
               </span>
               <ValentroSelect
                 disabled
-                className="mt-1.5 bg-surface-hi text-sm"
+                className="mt-1.5 bg-surface-hi text-[16px] lg:text-sm"
               >
                 <option>Egypt</option>
               </ValentroSelect>
@@ -655,7 +638,7 @@ export default function CheckoutClient() {
                   onChange={(event) =>
                     updateField("governorate", event.target.value)
                   }
-                  className="mt-1.5 bg-surface-hi text-sm"
+                  className="mt-1.5 bg-surface-hi text-[16px] lg:text-sm"
                 >
                   <option value="">Select Governorate</option>
                   {Array.from(governorateShippingRates.keys(), (governorate) => (
@@ -698,7 +681,7 @@ export default function CheckoutClient() {
                 maxLength={300}
                 rows={3}
                 onChange={(event) => updateField("notes", event.target.value)}
-                className="mt-1.5 min-h-24 w-full resize-y border-0 border-b border-outline bg-surface-hi px-3 py-2 text-sm leading-6 text-parchment outline-none transition-colors placeholder:text-on-surface/45 focus:border-gold"
+                className="mt-1.5 min-h-24 w-full resize-y border-0 border-b border-outline bg-surface-hi px-3 py-2 text-[16px] lg:text-sm leading-6 text-parchment outline-none transition-colors placeholder:text-on-surface/45 focus:border-gold"
               />
             </label>
           </section>
@@ -869,7 +852,7 @@ export default function CheckoutClient() {
                         applyCoupon();
                       }
                     }}
-                    className="h-10 min-w-0 flex-1 border border-outline bg-surface-hi px-3 text-xs uppercase tracking-[0.1em] text-parchment outline-none transition-colors placeholder:text-on-surface/45 focus:border-gold"
+                    className="h-10 min-w-0 flex-1 border border-outline bg-surface-hi px-3 text-[16px] lg:text-xs uppercase tracking-[0.1em] text-parchment outline-none transition-colors placeholder:text-on-surface/45 focus:border-gold"
                   />
                   <button
                     type="button"

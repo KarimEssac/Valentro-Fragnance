@@ -258,7 +258,7 @@ export function renderOrderEmailTemplate(
     };
   }
 
-  if (kind === "customer-order-placed") {
+  if (kind === "customer-order-placed" && order.paymentMethod === "INSTAPAY") {
     const claimUrl = claimToken ? `${url}#claim=${encodeURIComponent(claimToken)}` : url;
     const previewText = `Your InstaPay order ${number} is reserved and awaiting payment.`;
     const message = `Thank you, ${customerName}. Your order is reserved. Transfer ${price(order.total)} by scanning the InstaPay QR code on your order page. Select Living Expenses as the purpose and enter your full order ID in the transfer note: ${order.id}. Then select “I sent payment” on the order page. We will verify your transfer manually.`;
@@ -275,24 +275,47 @@ export function renderOrderEmailTemplate(
     };
   }
 
-  const previewText = `Order ${number} is on the way to you.`;
-  const message = `Your Valentro selection is now on its way. We’ll keep you informed as it continues its journey.`;
-  const content = `${statusPill("On the way")}${meta}${items}${summary}`;
+  if (kind === "customer-order-shipped") {
+    const previewText = `Order ${number} is on the way to you.`;
+    const message = `Your Valentro selection is now on its way. We’ll keep you informed as it continues its journey.`;
+    const content = `${statusPill("On the way")}${meta}${items}${summary}`;
+
+    return {
+      kind,
+      label: "Shipping update · Customer",
+      audience: "Customer who owns the order",
+      trigger: "When an admin moves the order to Shipping",
+      subject: `Your Valentro order is on the way · ${number}`,
+      previewText,
+      text: `${previewText}\n\nHi ${customerName},\n\n${message}\n\nTrack your order: ${url}`,
+      html: emailShell({
+        previewText,
+        heading: "Your order is on the way",
+        message,
+        content,
+        cta: {label: "Track your order", href: url}
+      })
+    };
+  }
+
+  const previewText = `We’ve received your order ${number}.`;
+  const message = `Thank you, ${customerName}. We’ve received your cash-on-delivery order. Our team will contact you about delivery.`;
+  const content = `${statusPill("Order received")}${meta}${items}${summary}`;
 
   return {
     kind,
-    label: "Shipping update · Customer",
-    audience: "Customer who owns the order",
-    trigger: "When an admin ships an InstaPay order",
-    subject: `Your Valentro order is on the way · ${number}`,
+    label: "Order receipt · Customer",
+    audience: "Customer who placed the order",
+    trigger: "When a customer places an order",
+    subject: `We received your Valentro order · ${number}`,
     previewText,
-    text: `${previewText}\n\nHi ${customerName},\n\n${message}\n\nTrack your order: ${url}`,
+    text: `${previewText}\n\n${message}\n\nTrack your order: ${url}`,
     html: emailShell({
       previewText,
-      heading: "Your order is on the way",
+      heading: "We received your order",
       message,
       content,
-      cta: {label: "Track your order", href: url}
+      cta: {label: "View your order", href: url}
     })
   };
 }
@@ -426,6 +449,7 @@ export async function sendOrderPlacedEmails(orderId: string, claimToken?: string
   const adminEmail = (
     process.env.ORDER_NOTIFICATION_EMAIL ?? process.env.ADMIN_EMAIL ?? process.env.NEXT_PUBLIC_ADMIN_EMAIL ?? ""
   ).trim().toLowerCase();
+  const customerTemplate = renderOrderEmailTemplate("customer-order-placed", order, claimToken);
   const adminTemplate = renderOrderEmailTemplate("admin-order-placed", order);
 
   if (adminEmail) {
@@ -439,8 +463,7 @@ export async function sendOrderPlacedEmails(orderId: string, claimToken?: string
     console.warn("Order email admin notification skipped because no admin email is configured");
   }
 
-  if (order.paymentMethod !== "INSTAPAY" || !normalizeEmail(order.user.email)) return;
-  const customerTemplate = renderOrderEmailTemplate("customer-order-placed", order, claimToken);
+  if (!normalizeEmail(order.user.email)) return;
   const customerResult = await deliverEmail({
     to: order.user.email,
     template: customerTemplate,
@@ -457,7 +480,7 @@ export async function sendOrderShippedEmail(orderId: string) {
     return;
   }
 
-  if (order.paymentMethod !== "INSTAPAY" || !normalizeEmail(order.user.email)) return;
+  if (!normalizeEmail(order.user.email)) return;
   const template = renderOrderEmailTemplate("customer-order-shipped", order);
   const result = await deliverEmail({
     to: order.user.email,
