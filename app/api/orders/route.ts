@@ -6,7 +6,7 @@ import {getServerSession} from "next-auth";
 import type {Session} from "next-auth";
 import {createHash} from "crypto";
 
-import {authOptions} from "@/lib/auth";
+import {authOptions, isReservedAdminEmail} from "@/lib/auth";
 import {STOREFRONT_FRAGRANCES_TAG} from "@/lib/cache-tags";
 import {calculateCartPricing} from "@/lib/cart-pricing";
 import {selectBestCheckoutDiscount} from "@/lib/checkout-discounts";
@@ -320,6 +320,7 @@ export async function POST(request: NextRequest) {
             select: {id: true}
           })
         : null;
+      // Only a verified session can redeem an account's offers.
       const customerId = sessionUser?.id ?? null;
 
       const pricingTime = new Date();
@@ -432,9 +433,25 @@ export async function POST(request: NextRequest) {
           ? selectedDiscount.coupon.id
           : null;
 
+      // A guest's checkout email identifies purchases, never a signed-in session.
+      let orderUserId = customerId ?? guestOrderOwnerId;
+      if (!customerId && !isReservedAdminEmail(checkout.email)) {
+        const buyer = await tx.user.upsert({
+          where: {email: checkout.email},
+          update: {},
+          create: {
+            email: checkout.email,
+            name: `${checkout.firstName} ${checkout.lastName}`,
+            passwordHash: ""
+          },
+          select: {id: true, role: true, deletedAt: true}
+        });
+        if (buyer.role === "CUSTOMER" && !buyer.deletedAt) orderUserId = buyer.id;
+      }
+
       return tx.order.create({
         data: {
-          userId: customerId ?? guestOrderOwnerId,
+          userId: orderUserId,
           checkoutKey,
           reviewReasons,
           inventoryReserved: true,
