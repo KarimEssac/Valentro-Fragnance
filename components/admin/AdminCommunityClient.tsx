@@ -305,9 +305,11 @@ export default function AdminCommunityClient({
           <p className="font-serif text-4xl">{subscribers.length}</p>
           <p className="mt-2 text-sm text-on-surface/65">inner circle subscribers</p>
         </div>
-        <div className="border border-outline/60 bg-surface/70 p-4 sm:p-6">
+        <div className="col-span-2 min-w-0 border border-outline/60 bg-surface/70 p-4 [container-type:inline-size] sm:p-6 xl:col-span-1">
           <p className="label-caps mb-4 text-gold">Cumulative Spend</p>
-          <p className="font-serif text-4xl">{currency.format(totalSpent)}</p>
+          <p className="font-serif text-[clamp(1.25rem,20cqi,2.25rem)] leading-tight [overflow-wrap:anywhere]">
+            {currency.format(totalSpent).replace(/\u00a0/g, " ")}
+          </p>
           <p className="mt-2 text-sm text-on-surface/65">confirmed revenue</p>
         </div>
         <div className="border border-outline/60 bg-surface/70 p-4 sm:p-6">
