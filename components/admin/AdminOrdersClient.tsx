@@ -1,6 +1,6 @@
 "use client";
 
-import {useMemo, useState} from "react";
+import {useEffect, useMemo, useRef, useState} from "react";
 
 import OfflineSaleForm from "@/components/admin/OfflineSaleForm";
 import ValentroSelect from "@/components/ui/ValentroSelect";
@@ -36,6 +36,19 @@ const statusOptions = [
 
 const editableStatuses = statusOptions.filter((option) => option !== "ALL");
 const ORDERS_PER_PAGE = 10;
+const dateRanges = [
+  {days: 1, label: "Today"},
+  {days: 7, label: "Last 7 days"},
+  {days: 30, label: "Last 30 days"},
+  {days: null, label: "All time"}
+] as const;
+const defaultDays = 30;
+const timeZone = "Africa/Cairo";
+const cairoDay = new Intl.DateTimeFormat("sv-SE", {timeZone});
+
+function currentDay() {
+  return cairoDay.format(new Date());
+}
 
 function visiblePages(currentPage: number, totalPages: number): (number | "ellipsis")[] {
   if (totalPages <= 7) {
@@ -113,6 +126,9 @@ export default function AdminOrdersClient({
   orders
 }: AdminOrdersClientProps) {
   const [orderRows, setOrderRows] = useState(orders);
+  const [days, setDays] = useState<number | null>(defaultDays);
+  const [today, setToday] = useState(currentDay);
+  const detailsRef = useRef<HTMLElement>(null);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("ALL");
   const [currentPage, setCurrentPage] = useState(1);
@@ -121,12 +137,18 @@ export default function AdminOrdersClient({
   );
   const [message, setMessage] = useState("");
   const [isUpdatingOrder, setIsUpdatingOrder] = useState(false);
-  const [conversionReason, setConversionReason] = useState("");
+  const [conversion, setConversion] = useState<{orderId: string; reason: string} | null>(null);
   const [recordingOfflineSale, setRecordingOfflineSale] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setToday(currentDay()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const dateFormatter = useMemo(
     () =>
       new Intl.DateTimeFormat(locale, {
+        timeZone,
         month: "short",
         day: "numeric",
         year: "numeric"
@@ -144,14 +166,23 @@ export default function AdminOrdersClient({
     [locale]
   );
 
-  const selectedOrder = orderRows.find((order) => order.id === selectedOrderId) ??
-    orderRows[0] ??
-    null;
+  const periodOrders = useMemo(() => {
+    if (days === null) return orderRows;
+
+    // Count Cairo calendar days, including today, even across daylight saving changes.
+    const start = new Date(today + "T00:00:00Z");
+    start.setUTCDate(start.getUTCDate() - (days - 1));
+    const firstDay = start.toISOString().slice(0, 10);
+    return orderRows.filter((order) => {
+      const day = cairoDay.format(new Date(order.createdAt));
+      return day >= firstDay && day <= today;
+    });
+  }, [days, orderRows, today]);
 
   const filteredOrders = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
 
-    return orderRows.filter((order) => {
+    return periodOrders.filter((order) => {
       const matchesStatus = status === "ALL" || order.status === status;
       const haystack = [
         order.id,
@@ -168,7 +199,7 @@ export default function AdminOrdersClient({
 
       return matchesStatus && matchesQuery;
     });
-  }, [orderRows, query, status]);
+  }, [periodOrders, query, status]);
 
   const totalPages = Math.max(1, Math.ceil(filteredOrders.length / ORDERS_PER_PAGE));
   const safePage = Math.min(currentPage, totalPages);
@@ -177,6 +208,8 @@ export default function AdminOrdersClient({
     () => filteredOrders.slice(pageStartIndex, pageStartIndex + ORDERS_PER_PAGE),
     [filteredOrders, pageStartIndex]
   );
+  const selectedOrder = paginatedOrders.find((order) => order.id === selectedOrderId) ??
+    paginatedOrders[0] ?? null;
   const paginationItems = useMemo(
     () => visiblePages(safePage, totalPages),
     [safePage, totalPages]
@@ -184,18 +217,34 @@ export default function AdminOrdersClient({
 
   const currentSummary = useMemo(
     () => ({
-      total: orderRows.length,
-      pending: orderRows.filter((order) => order.status === "PENDING").length,
-      processing: orderRows.filter((order) =>
+      total: periodOrders.length,
+      pending: periodOrders.filter((order) => order.status === "PENDING").length,
+      processing: periodOrders.filter((order) =>
         ["CONFIRMED", "PROCESSING"].includes(order.status)
       ).length,
-      shipped: orderRows.filter((order) => order.status === "SHIPPED").length,
-      delivered: orderRows.filter((order) => order.status === "DELIVERED").length
+      shipped: periodOrders.filter((order) => order.status === "SHIPPED").length,
+      delivered: periodOrders.filter((order) => order.status === "DELIVERED").length
     }),
-    [orderRows]
+    [periodOrders]
   );
 
+  function showDetails(orderId: string) {
+    setSelectedOrderId(orderId);
+    // Scroll after rendering so repeated clicks on the same order work too.
+    window.requestAnimationFrame(() => {
+      const details = detailsRef.current;
+      if (!details || window.matchMedia("(min-width: 1280px)").matches) return;
+      details.focus({preventScroll: true});
+      details.scrollIntoView({
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+        block: "start",
+        inline: "nearest"
+      });
+    });
+  }
+
   function onOfflineSaleSaved(order: AdminOrderRow) {
+    setToday(currentDay());
     setOrderRows((current) => [order, ...current.filter((row) => row.id !== order.id)]);
     setSelectedOrderId(order.id);
     setQuery("");
@@ -253,7 +302,7 @@ export default function AdminOrdersClient({
       if (payload.action === "delete") {
         setOrderRows((current) => current.filter((order) => order.id !== orderId));
         setSelectedOrderId((current) => current === orderId ? null : current);
-        setConversionReason("");
+        setConversion(null);
         setMessage("Order deleted.");
         return;
       }
@@ -266,7 +315,7 @@ export default function AdminOrdersClient({
         )
       );
       setMessage("Order updated.");
-      if (payload.action === "convertToCash") setConversionReason("");
+      if (payload.action === "convertToCash") setConversion(null);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Unable to update order");
     } finally {
@@ -276,9 +325,16 @@ export default function AdminOrdersClient({
 
   function renderDetails(order: AdminOrderRow) {
     const address = addressFromSnapshot(order.addressSnapshot);
+    const conversionReason = conversion?.orderId === order.id ? conversion.reason : "";
 
     return (
-      <aside className="border border-outline/60 bg-surface/70 p-5 xl:sticky xl:top-8">
+      <aside
+        id="order-details"
+        ref={detailsRef}
+        tabIndex={-1}
+        aria-label={`Order details ${order.shortId}`}
+        className="scroll-mt-20 border border-outline/60 bg-surface/70 p-5 focus-visible:outline-gold lg:scroll-mt-4 xl:sticky xl:top-8"
+      >
         <div className="border-b border-outline/60 pb-5">
           <div className="flex items-start justify-between gap-4">
             <div>
@@ -312,7 +368,7 @@ export default function AdminOrdersClient({
                     Verify by {new Intl.DateTimeFormat(locale, {
                       dateStyle: "medium",
                       timeStyle: "short",
-                      timeZone: "Africa/Cairo"
+                      timeZone
                     }).format(new Date(order.reservationExpiresAt))} Cairo time.
                   </p>
                 )}
@@ -322,7 +378,7 @@ export default function AdminOrdersClient({
                       if (window.confirm("Have you independently found this transfer in InstaPay?")) updateOrder(order.id, {action: "verifyInstapay"});
                     }} className="label-caps min-h-10 w-full border border-gold px-3 text-gold disabled:opacity-50">Mark transfer verified</button>
                     <p className="text-xs leading-5 text-on-surface/65">After contacting the customer, you can switch this unverified order to cash on delivery.</p>
-                    <input value={conversionReason} onChange={(event) => setConversionReason(event.target.value)} maxLength={300} placeholder="Reason for changing payment method" aria-label="Reason for changing payment method" className="min-h-10 w-full border border-outline bg-surface-hi px-3 text-sm text-parchment" />
+                    <input value={conversionReason} onChange={(event) => setConversion({orderId: order.id, reason: event.target.value})} maxLength={300} placeholder="Reason for changing payment method" aria-label="Reason for changing payment method" className="min-h-10 w-full border border-outline bg-surface-hi px-3 text-[16px] text-parchment lg:text-sm" />
                     <button type="button" disabled={isUpdatingOrder || conversionReason.trim().length < 5} onClick={() => updateOrder(order.id, {action: "convertToCash", reason: conversionReason})} className="label-caps min-h-10 w-full border border-outline px-3 disabled:opacity-50">Switch to cash on delivery</button>
                   </div>
                 ) : null}
@@ -354,7 +410,7 @@ export default function AdminOrdersClient({
                   value={order.status}
                   disabled={isUpdatingOrder}
                   onChange={(event) => updateOrderStatus(order, event.target.value)}
-                  className="min-h-11 bg-surface-hi"
+                  className="min-h-11 bg-surface-hi max-lg:!text-[16px]"
                 >
                   {editableStatuses.map((option) => (
                     <option
@@ -480,6 +536,31 @@ export default function AdminOrdersClient({
         <OfflineSaleForm locale={locale} onCancel={() => setRecordingOfflineSale(false)} onSaved={onOfflineSaleSaved} />
       )}
 
+      <div
+        role="group"
+        aria-label="Filter orders by date"
+        className="mb-5 grid grid-cols-2 gap-px border border-outline/60 bg-outline/60 min-[420px]:grid-cols-4 sm:w-fit"
+      >
+        {dateRanges.map((range) => (
+          <button
+            key={range.label}
+            type="button"
+            aria-pressed={days === range.days}
+            onClick={() => {
+              setDays(range.days);
+              setCurrentPage(1);
+            }}
+            className={`min-h-11 px-2 text-sm font-medium transition-colors sm:px-5 ${
+              days === range.days
+                ? "bg-parchment text-surface-hi"
+                : "bg-surface text-on-surface hover:text-gold"
+            }`}
+          >
+            {range.label}
+          </button>
+        ))}
+      </div>
+
       <section
         aria-label="Order status summary"
         className="mb-12 grid grid-cols-2 gap-4 sm:gap-5 md:grid-cols-3 xl:grid-cols-5"
@@ -518,19 +599,20 @@ export default function AdminOrdersClient({
 
         <ValentroSelect
           wrapperClassName="sm:w-auto sm:min-w-48"
-            value={status}
-            onChange={(event) => {
-              setStatus(event.target.value);
-              setCurrentPage(1);
-            }}
-            aria-label="Filter orders by status"
-          >
-            {statusOptions.map((option) => (
-              <option key={option} value={option} className="bg-surface text-parchment">
-                {option === "ALL" ? "All Statuses" : option === "DELIVERED" ? "Completed" : option.toLowerCase().replace("_", " ")}
-              </option>
-            ))}
-          </ValentroSelect>
+          className="max-lg:!text-[16px]"
+          value={status}
+          onChange={(event) => {
+            setStatus(event.target.value);
+            setCurrentPage(1);
+          }}
+          aria-label="Filter orders by status"
+        >
+          {statusOptions.map((option) => (
+            <option key={option} value={option} className="bg-surface text-parchment">
+              {option === "ALL" ? "All Statuses" : option === "DELIVERED" ? "Completed" : option.toLowerCase().replace("_", " ")}
+            </option>
+          ))}
+        </ValentroSelect>
       </section>
 
       {message ? (
@@ -588,7 +670,8 @@ export default function AdminOrdersClient({
 
                   <button
                     type="button"
-                    onClick={() => setSelectedOrderId(order.id)}
+                    aria-controls="order-details"
+                    onClick={() => showDetails(order.id)}
                     className="label-caps mt-4 min-h-10 w-full border border-outline text-gold transition-colors hover:border-gold hover:text-parchment"
                   >
                     View Details
@@ -597,7 +680,7 @@ export default function AdminOrdersClient({
               ))
             ) : (
               <div className="border border-outline/50 bg-surface/70 px-4 py-10 text-center text-sm text-on-surface/70">
-                No orders match the current search.
+                No orders match the current filters.
               </div>
             )}
           </div>
@@ -655,7 +738,8 @@ export default function AdminOrdersClient({
                         >
                           <button
                             type="button"
-                            onClick={() => setSelectedOrderId(order.id)}
+                            aria-controls="order-details"
+                            onClick={() => showDetails(order.id)}
                             className="label-caps text-gold transition-colors hover:text-parchment"
                           >
                             Details
@@ -667,7 +751,7 @@ export default function AdminOrdersClient({
                 ) : (
                   <tr>
                     <td colSpan={7} className="py-12 text-center text-on-surface/70">
-                      No orders match the current search.
+                      No orders match the current filters.
                     </td>
                   </tr>
                 )}
@@ -679,22 +763,23 @@ export default function AdminOrdersClient({
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
               <p className="label-caps">
                 {filteredOrders.length === 0
-                  ? `Showing 0 of ${orderRows.length} orders`
+                  ? `Showing 0 of ${periodOrders.length} orders`
                   : `Showing ${pageStartIndex + 1}–${pageStartIndex + paginatedOrders.length} of ${filteredOrders.length} orders${
-                      filteredOrders.length !== orderRows.length ? ` (${orderRows.length} total)` : ""
+                      filteredOrders.length !== periodOrders.length ? ` (${periodOrders.length} total)` : ""
                     }`}
               </p>
-              {(query || status !== "ALL") && (
+              {(query || status !== "ALL" || days !== defaultDays) && (
                 <button
                   type="button"
                   onClick={() => {
+                    setDays(defaultDays);
                     setQuery("");
                     setStatus("ALL");
                     setCurrentPage(1);
                   }}
                   className="label-caps text-gold transition-colors hover:text-parchment"
                 >
-                  Clear Filters
+                  Reset Filters
                 </button>
               )}
             </div>
@@ -751,7 +836,7 @@ export default function AdminOrdersClient({
           renderDetails(selectedOrder)
         ) : (
           <aside className="border border-outline/60 bg-surface/70 p-5 text-sm text-on-surface/70">
-            Select an order to view details.
+            No order details to display.
           </aside>
         )}
       </div>
