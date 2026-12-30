@@ -29,7 +29,7 @@ Configure `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` together in the produc
 
 Cash-on-delivery stock is allocated when the order is placed. InstaPay holds expire after 20 minutes unless the customer reports a transfer. Staff have 72 hours from the first report to verify the transfer. If the hold expires before verification, reconcile any transfer before advising the customer to try again. The production Node.js process releases expired holds. Checkout receipts and order tracking remain available to the browser that placed the order and through verified email sign-in.
 
-Pending cash-on-delivery orders created during the earlier confirmation-only allocation period are reserved when staff confirms them. The storefront emails a receipt when an order is placed. Newsletter signups add eligible addresses directly to the subscriber list after format, provider, and request-limit checks.
+Pending cash-on-delivery orders created during the earlier confirmation-only allocation period are reserved when staff confirms them. Cash-on-delivery orders require no inbox verification and send no order or shipping emails to customers. Customers can track their order from the checkout success page. InstaPay customers receive payment instructions and shipping updates by email. Admin notifications remain enabled for both methods. Newsletter signups add eligible addresses directly to the subscriber list after format, provider, and request-limit checks.
 
 ## Operations
 
